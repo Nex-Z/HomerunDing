@@ -239,6 +239,6 @@ docker compose restart app
 
 ## 开发与验证
 
-先构建前端，再运行 `go test ./...` 和 `go vet ./...`。已配对家庭可用 Playwright 和 Chrome 执行 `node tools/check-ui.cjs`，通过 PANEL_URL 指定地址。该检查依赖两类设备和称重记录，拦截设备写请求。截图仅供本地排查。运行 `node tools/check-login.cjs` 可在隔离页面检查手机号、图形验证交互和密码输入，不发送短信或请求真实账号。另可运行 `node tools/check-once.cjs`，在编译后的页面中隔离检查单次计划的暂停、删除和写入失败，不连接真实设备。
+先构建前端，再运行 `go test ./...` 和 `go vet ./...`。已配对家庭可用 Playwright 和 Chrome 执行 `node tools/check-ui.cjs`，通过 PANEL_URL 指定地址。该检查依赖两类设备和称重记录，拦截设备写请求。截图仅供本地排查。运行 `node tools/check-login.cjs` 可在隔离页面检查手机号、图形验证交互和密码输入，不发送短信或请求真实账号。另可运行 `node tools/check-once.cjs`，在编译后的页面中隔离检查单次计划的暂停、删除和写入失败，以及历史记录断网恢复、跨日和多猫关联，不连接真实设备。
 
 感谢 [homeassistant-homerunpet-basic](https://github.com/Splat1035/homeassistant-homerunpet-basic) 提供协议研究参考。霍曼及相关商标归各自权利人所有。

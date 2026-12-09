@@ -48,8 +48,8 @@ async function main() {
               ID: "demo",
               Name: "家庭",
               Devices: [device],
-              Pets: [],
-              PetIDs: [],
+              Pets: ["小橘", "小白"],
+              PetIDs: ["1", "2"],
               Warnings: [],
             },
           ],
@@ -252,8 +252,72 @@ async function main() {
       assert.equal(await calendar.inputValue(), "2030-01-29");
       await click("今天");
       assert.equal(await calendar.inputValue(), "2030-02-02");
+      // A day without a saved device report gains its shared association
+      // only after opening the source. A late preview must never undo it.
+      let saved = false,
+        deviceReads = 0,
+        petReads = 0,
+        unblock;
+      const delayed = new Promise((resolve) => (unblock = resolve));
+      await page.route("**/api/report*", async (route) => {
+        const local = route.request().url().endsWith("-cache");
+        const { metric } = route.request().postDataJSON();
+        if (!["events", "petEvents"].includes(metric))
+          return route.fulfill({ json: { At: state.snapshot.At, Rows: [] } });
+        const deviceReport = metric === "events";
+        if (!local && deviceReport) {
+          deviceReads++;
+          saved = true;
+        }
+        if (!local && !deviceReport) petReads++;
+        const shared = saved;
+        if (local && !deviceReport && !saved) await delayed;
+        return route.fulfill({
+          json: {
+            At: state.snapshot.At,
+            Rows: [
+              {
+                Serial: "box",
+                Time: "2030-02-02 08:00:00",
+                Title: "如厕 · 20 秒",
+                Pets: shared ? ["小橘", "小白"] : [],
+              },
+            ],
+          },
+        });
+      });
+      await page.goto("https://panel.invalid/#pet/1");
+      state.snapshot.Families[0].Devices.push({
+        Serial: "box",
+        Name: "猫砂盆",
+        Available: ["clean"],
+        Settings: {},
+        Alerts: [],
+        Warnings: [],
+      });
+      await page.evaluate((next) => window.updatePanel(next), state);
+      await click("活动明细");
+      const source = page.locator(".sameDay > button");
+      await source.waitFor();
+      assert.equal(deviceReads, 0);
+      assert.equal(await page.locator(".sharedVisit").count(), 0);
+      await source.click();
+      await page.locator(".sameDay .sharedVisit").waitFor();
+      await page.locator(".recordPanel > .timeline .sharedVisit").waitFor();
+      const late = page.waitForResponse(
+        (r) =>
+          r.url().endsWith("/report-cache") &&
+          r.request().postDataJSON().metric === "petEvents",
+      );
+      unblock();
+      await (await late).finished();
+      await source.click();
+      assert.equal(await page.locator(".sharedVisit").count(), 1);
+      assert.equal(deviceReads, 1);
+      assert.equal(petReads, 1);
+      assert.deepEqual(errors, []);
       await page.close();
-      console.log(width, "isolated plan checks passed");
+      console.log(width, "isolated plan and history checks passed");
     }
   } finally {
     await browser.close();
