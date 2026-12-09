@@ -69,23 +69,25 @@ CS106 的「设置 → 清理间隔」支持 1 至 60 分钟。30 分钟为默�
 
 ## 第一次部署
 
-可从 [GitHub Actions](https://github.com/Nex-Z/HomerunDing/actions/workflows/check.yml) 最近一次成功的 main 推送下载 `homerunding-linux` 构建产物（需登录 GitHub，产物有保留期限）。解压外层 ZIP 后执行 `sha256sum -c SHA256SUMS`，再按 `uname -m` 选择压缩包。x86_64 对应 amd64，aarch64 对应 arm64。
+从 [GitHub Releases](https://github.com/Nex-Z/HomerunDing/releases) 同一版本下载 **SHA256SUMS** 和适合本机的 **一个** Linux 压缩包。运行 `uname -m` 查看架构，x86_64 选 amd64，aarch64 选 arm64。预发布版仍在实机联调，请先阅读版本说明。
+
+也可从 [GitHub Actions](https://github.com/Nex-Z/HomerunDing/actions/workflows/check.yml) 最近一次成功的 main 推送下载 `homerunding-linux` 构建产物（需登录 GitHub，产物有保留期限）。此方式需先解压外层 ZIP。
 
 以下命令在 Linux 项目根目录执行。准备 Go 1.26.2 或更新版本、Node.js 24、Python 3.11+、PostgreSQL（实测 17）和客户端工具。只运行编译好的程序时无需 Go 和 Node.js。
 
 ### 1. 准备单文件程序
 
-**使用下载包**时，在解压外层 ZIP 后的目录执行以下命令。成功后直接进入第 2 步，后续命令在同一个终端执行。
+**使用下载包**时，在压缩包与 SHA256SUMS 所在目录执行以下命令。成功后直接进入第 2 步，后续命令在同一个终端执行。
 
 ```sh
 (
   set -eu
-  sha256sum -c SHA256SUMS
   case "$(uname -m)" in
     x86_64) arch=amd64 ;;
     aarch64|arm64) arch=arm64 ;;
     *) echo "当前架构请从源码编译" >&2; exit 1 ;;
   esac
+  awk -v file="homerunding-linux-$arch.tar.gz" '$2 == file {print $1 "  " file}' SHA256SUMS | sha256sum -c -
   mkdir homerunding-install
   tar -xzf "homerunding-linux-$arch.tar.gz" -C homerunding-install
 ) && cd homerunding-install && export PANEL_BIN=./homerunding
