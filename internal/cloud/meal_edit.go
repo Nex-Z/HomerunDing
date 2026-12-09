@@ -66,6 +66,9 @@ func (c *Client) ReplacePlan(ctx context.Context, t string, d Device, base, next
 	if slices.Equal(before, after) {
 		return errors.New("计划没有变化")
 	}
+	if err := c.checkOneTime(ctx, t, d, base, next); err != nil {
+		return err
+	}
 	raw, e := c.prop(ctx, t, d, "MealPlan")
 	if e != nil || !matchesPlan(raw, before) {
 		return errors.New("设备计划已变化或无法核对，未写入，请同步后重新编辑")

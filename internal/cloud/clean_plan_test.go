@@ -56,6 +56,9 @@ func TestReplaceClean(t *testing.T) {
 			}
 			var writes atomic.Int32
 			c := fixture(t, func(path string, p params) string {
+				if path == "/devices/controlCustom" {
+					return `{"code":200,"data":{"list":[]}}`
+				}
 				var h params
 				if path != "/devices/control" || json.Unmarshal([]byte(str(p, "headers")), &h) != nil || h["propIdentifier"] != "ShovelPlan" {
 					t.Error("wrong property")

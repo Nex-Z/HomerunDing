@@ -1,4 +1,8 @@
 export type Settings = {
+  OneTime?: {
+    Rows: { Date: string; Time: string; Enabled: boolean; Portions: number }[];
+    Unrecognized: number;
+  };
   Sensors?: import("./sensors").Sensor[];
   NightWindow?: import("./night").NightWindow;
   Firmware?: string;

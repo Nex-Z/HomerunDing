@@ -102,6 +102,9 @@ func (c *Client) ReplaceCleanPlan(ctx context.Context, t string, d Device, base,
 		got, e := encodeClean(rows)
 		return e == nil && slices.Equal(got, want)
 	}
+	if err := c.checkOneTime(ctx, t, d, base, next); err != nil {
+		return err
+	}
 	if !matches(before) {
 		return errors.New("清理计划已变化或无法核对，未写入，请刷新")
 	}

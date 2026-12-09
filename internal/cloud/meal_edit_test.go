@@ -21,6 +21,9 @@ func TestReplacePlan(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			writes := 0
 			c := fixture(t, func(path string, p params) string {
+				if path == "/devices/controlCustom" {
+					return `{"code":200,"data":{"list":[]}}`
+				}
 				var h params
 				if path != "/devices/control" || json.Unmarshal([]byte(p["headers"].(string)), &h) != nil || h["propIdentifier"] != "MealPlan" || h["resourceCategory"] != "PetFeederRes" {
 					t.Error("wrong target")

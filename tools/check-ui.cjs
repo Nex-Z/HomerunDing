@@ -152,6 +152,11 @@ async function main() {
             await p.waitForSelector(".sourceNote");
             await check("events");
             await click("清理计划");
+            const single = p.locator(".singlePlans");
+            await single.locator("summary").waitFor();
+            assert(!(await single.innerText()).includes("未同步"));
+            if (!(await single.evaluate((el) => el.open)))
+              await single.locator("summary").click();
             await check("cleanPlan");
             const create = p.getByRole("button", { name: "创建计划" });
             if (await create.count()) {
@@ -272,9 +277,9 @@ async function main() {
         if (link === ".feeder .more") {
           await click("喂食计划");
           await check("meals");
-          await p.locator(".meals summary").click();
+          await p.locator(".meals:not(.singlePlans) summary").click();
           await check("collapsed");
-          await p.locator(".meals summary").click();
+          await p.locator(".meals:not(.singlePlans) summary").click();
 
           await p.getByText("编辑计划", { exact: true }).click();
           await check("editor");

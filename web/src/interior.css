@@ -1375,3 +1375,17 @@
     align-items: flex-start;
   }
 }
+.shell .meals.singlePlans {
+  margin-top: 18px;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+}
+.singlePlans > p {
+  font-size: 14px;
+  line-height: 1.65;
+  color: var(--muted);
+  margin: 6px 0 12px;
+}
+.singlePlans .detailLine {
+  flex-wrap: wrap;
+}

@@ -1,6 +1,6 @@
 import { CareRow } from "./care";
 import { Confirm } from "./confirm";
-import { Schedule } from "./meals";
+import { Schedule, OneTimePlans } from "./meals";
 import { useState, useEffect } from "react";
 import {
   House,
@@ -304,6 +304,9 @@ function DeviceView({
                         ? "暂时无法完整核对定时清理计划，请在官方 App 查看。"
                         : "暂无可读取的周期计划"}
                     </Empty>
+                  )}
+                  {(box || (d.Product === "8" && d.ModelID === "3")) && (
+                    <OneTimePlans value={s.OneTime} clean={!!box} />
                   )}
                 </div>
               )}

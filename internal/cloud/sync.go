@@ -120,6 +120,15 @@ func (c *Client) details(ctx context.Context, token, serial string, d *Device) e
 		return e
 	}
 	c.deviceExtras(ctx, token, d)
+	if domesticCS106(*d) || d.Product == "8" && d.ModelID == "3" {
+		jobs, err := c.oneTime(ctx, token, *d)
+		if errors.Is(err, ErrSession) {
+			return err
+		}
+		if err == nil {
+			d.Settings["OneTime"] = jobs
+		}
+	}
 	var alerts struct{ List []params }
 	err := c.post(ctx, "devicesExceptionStatus/list", token, params{"deviceSerial": serial}, &alerts)
 	if errors.Is(err, ErrSession) {
