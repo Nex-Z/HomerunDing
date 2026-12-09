@@ -1389,3 +1389,16 @@
 .singlePlans .detailLine {
   flex-wrap: wrap;
 }
+.bark .careTiming {
+  background: var(--paper);
+  border-radius: 16px;
+  padding: 5px 15px;
+  margin: 10px 0;
+}
+.bark .careTiming select {
+  min-width: 92px;
+  font-size: 16px;
+}
+.bark .careTiming .summaryHour + .summaryHour {
+  border-top: 1px solid var(--line);
+}

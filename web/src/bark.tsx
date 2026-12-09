@@ -1,6 +1,6 @@
 import { Confirm } from "./confirm";
 import { useEffect, useState } from "react";
-import { Bell, ShieldAlert, PawPrint, Clock3 } from "lucide-react";
+import { Bell, ShieldAlert, PawPrint, Clock3, Wrench } from "lucide-react";
 import { Button } from "./components/ui/button";
 import { request } from "./details";
 const options = {
@@ -11,19 +11,25 @@ const options = {
   Feeding: "今日出粮份数变化",
   FeedIssues: "部分出粮或出粮失败",
   Toilet: "今日如厕次数变化",
+  Care: "清洗与擦拭提醒",
   Summary: "每日家庭摘要",
 };
 const groups = [
   ["通知开关", Bell, ["Enabled"]],
   ["设备提醒", ShieldAlert, ["Alerts", "Offline", "Recovery", "FeedIssues"]],
   ["宠物动态", PawPrint, ["Feeding", "Toilet"]],
+  ["日常维护", Wrench, ["Care"]],
   ["定时汇总", Clock3, ["Summary"]],
 ] as const;
 type Config = {
   Configured: boolean;
   Server: string;
   History: string[];
-  Rules: Record<keyof typeof options, boolean> & { Hour: number };
+  Rules: Record<keyof typeof options, boolean> & {
+    Hour: number;
+    CareDays: number;
+    CareHour: number;
+  };
 };
 export function Bark({ initial = false }: { initial?: boolean }) {
   const [cfg, C] = useState<Config>(),
@@ -131,6 +137,11 @@ export function Bark({ initial = false }: { initial?: boolean }) {
                       />
                       <span>
                         {options[k]}
+                        {k === "Care" && (
+                          <small>
+                            从提前提醒日到到期日，在选定时段提醒一次。已逾期的项目不补发，登记维护后重新计时。
+                          </small>
+                        )}
                         {k === "FeedIssues" && (
                           <small>
                             按设备记录提醒。同一餐可能有多次尝试，短时间内的异常会合并。同步可能延迟几分钟。
@@ -146,6 +157,54 @@ export function Bark({ initial = false }: { initial?: boolean }) {
                       </span>
                     </label>
                   ))}
+                  {title === "日常维护" && cfg.Rules.Care && (
+                    <div className="careTiming">
+                      <label className="summaryHour">
+                        提前天数
+                        <select
+                          disabled={busy}
+                          value={cfg.Rules.CareDays || 1}
+                          onChange={(e) =>
+                            C({
+                              ...cfg,
+                              Rules: {
+                                ...cfg.Rules,
+                                CareDays: Number(e.target.value),
+                              },
+                            })
+                          }
+                        >
+                          {Array.from({ length: 7 }, (_, i) => (
+                            <option key={i} value={i + 1}>
+                              {i + 1} 天
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                      <label className="summaryHour">
+                        提醒时间（北京）
+                        <select
+                          disabled={busy}
+                          value={cfg.Rules.CareHour}
+                          onChange={(e) =>
+                            C({
+                              ...cfg,
+                              Rules: {
+                                ...cfg.Rules,
+                                CareHour: Number(e.target.value),
+                              },
+                            })
+                          }
+                        >
+                          {Array.from({ length: 24 }, (_, i) => (
+                            <option key={i} value={i}>
+                              {String(i).padStart(2, "0")}:00
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                    </div>
+                  )}
                   {title === "定时汇总" && cfg.Rules.Summary && (
                     <label className="summaryHour">
                       北京时间{" "}

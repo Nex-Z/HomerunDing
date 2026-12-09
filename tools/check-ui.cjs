@@ -320,6 +320,13 @@ async function main() {
               await p.locator("dialog[open]").getByText("取消").click();
             }
           }
+          const careRule = p.getByLabel("清洗与擦拭提醒");
+          const wasOn = await careRule.isChecked();
+          if (!wasOn) await careRule.click();
+          await p.getByLabel("提前天数").selectOption("3");
+          await p.getByLabel("提醒时间（北京）").selectOption("10");
+          await check("barkCare");
+          if (!wasOn) await careRule.click();
           await p.getByLabel("每日家庭摘要").click();
           await check("summary");
           await p.getByLabel("每日家庭摘要").click();

@@ -19,6 +19,8 @@ import (
 )
 
 type rules struct {
+	Care                                                         bool
+	CareDays, CareHour                                           int
 	FeedIssues                                                   bool
 	Enabled, Alerts, Offline, Recovery, Feeding, Toilet, Summary bool
 	Hour                                                         int
@@ -30,6 +32,7 @@ type barkView struct {
 	History    []string
 }
 type barkState struct {
+	CareSent       map[string]string
 	FeedCheckpoint feedCheckpoint
 	Observed       time.Time
 	Server         string
@@ -98,7 +101,7 @@ func push(ctx context.Context, base, key, title, body string) error {
 	return nil
 }
 func (a *app) loadBark(ctx context.Context, tx pgx.Tx) (barkState, error) {
-	b := barkState{Rules: rules{Alerts: true, Offline: true, Recovery: true, Hour: 21}}
+	b := barkState{Rules: rules{Alerts: true, Offline: true, Recovery: true, Hour: 21, CareDays: 1, CareHour: 9}}
 	var sealed []byte
 	if e := tx.QueryRow(ctx, "select config from ding.notifications where singleton for update").Scan(&sealed); e != nil {
 		return b, errors.New("无法读取通知配置")
@@ -144,7 +147,7 @@ func (a *app) barkAPI(ctx context.Context, in input, w http.ResponseWriter) erro
 	switch in.Action {
 	case "read":
 	case "clear":
-		b = barkState{Rules: rules{Hour: 21, Alerts: true, Offline: true, Recovery: true}}
+		b = barkState{Rules: rules{Hour: 21, CareDays: 1, CareHour: 9, Alerts: true, Offline: true, Recovery: true}}
 	case "save":
 		if in.Value != "" {
 			b.Server, b.Key, e = destination(in.Value, b.base())
@@ -157,6 +160,13 @@ func (a *app) barkAPI(ctx context.Context, in input, w http.ResponseWriter) erro
 		}
 		if in.Rules.Hour < 0 || in.Rules.Hour > 23 {
 			return errors.New("摘要时间无效")
+		}
+		if in.Rules.Care && (in.Rules.CareDays < 1 || in.Rules.CareDays > 7 || in.Rules.CareHour < 0 || in.Rules.CareHour > 23) {
+			return errors.New("请选择提前 1 至 7 天和有效的提醒时间")
+		}
+		if in.Rules.CareDays == 0 {
+			in.Rules.CareDays = 1
+			in.Rules.CareHour = 9
 		}
 		b.configureFeed(in.Rules, time.Now(), in.Value != "")
 		b.Rules = in.Rules
@@ -307,17 +317,20 @@ func (a *app) notify() {
 	before := b.Previous
 	last := b.LastDay
 	now := time.Now()
+	priorCare := b.CareSent
 	priorFeed := b.FeedCheckpoint
 	issues, err := b.feedMessages(ctx, tx, a.snapshot, now)
 	if err != nil {
 		a.problem = "出粮提醒记录读取失败"
 		return
 	}
+	issues = append(issues, b.careMessages(a.snapshot, now)...)
 	if messages := append(issues, b.changes(a.snapshot, now)...); len(messages) > 0 {
 		body := strings.Join(messages, "\n")
 		if e = push(ctx, b.base(), b.Key, "HomerunDing · 家庭动态", body); e != nil {
 			b.Previous = before
 			b.LastDay = last
+			b.CareSent = priorCare
 			b.FeedCheckpoint = priorFeed
 			b.record(e.Error())
 		} else {
