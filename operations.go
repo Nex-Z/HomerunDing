@@ -1,0 +1,186 @@
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"homerunding/internal/cloud"
+	"net/http"
+	"sort"
+	"time"
+)
+
+type input struct {
+	Base, Meals                                                            []cloud.Meal
+	Rules                                                                  rules
+	Phone, Mode, Value, Family, Subject, Metric, Period, Action, RequestID string
+	Portions                                                               int
+	Confirm                                                                bool
+}
+
+func (a *app) lookup(b input) (cloud.Device, bool) {
+	if a.token == "" || a.snapshot == nil || b.Subject == "" {
+		return cloud.Device{}, false
+	}
+	for _, f := range a.snapshot.Families {
+		if f.ID != b.Family {
+			continue
+		}
+		if b.Metric == "weight" || b.Metric == "toilet" || b.Metric == "petEvents" {
+			for _, id := range f.PetIDs {
+				if id == b.Subject {
+					return cloud.Device{}, true
+				}
+			}
+			continue
+		}
+		for _, d := range f.Devices {
+			if d.Serial == b.Subject {
+				return d, true
+			}
+		}
+	}
+	return cloud.Device{}, false
+}
+
+type report struct {
+	At      time.Time
+	Rows    json.RawMessage
+	Warning string
+}
+
+func (a *app) report(ctx context.Context, b input) (report, error) {
+	d, ok := a.lookup(b)
+	if !ok {
+		return report{}, errors.New("请先同步家庭")
+	}
+	var rows any
+	var err error
+	switch b.Metric {
+	case "history":
+		return a.history(ctx, b)
+	case "petEvents":
+		rows, err = a.c.PetEvents(ctx, a.token, b.Subject, b.Period)
+	case "events":
+		rows, err = a.c.Events(ctx, a.token, d.Serial, b.Period)
+	case "weight", "toilet", "device":
+		rows, err = a.c.Trend(ctx, a.token, b.Subject, b.Metric, b.Period)
+	default:
+		return report{}, errors.New("不支持的统计项目")
+	}
+	if errors.Is(err, cloud.ErrSession) {
+		return report{}, err
+	}
+	var r report
+	if err != nil {
+		e := a.db.QueryRow(ctx, "select fetched_at,payload from ding.reports where family=$1 and subject=$2 and metric=$3 and period=$4", b.Family, b.Subject, b.Metric, b.Period).Scan(&r.At, &r.Rows)
+		if e != nil {
+			return report{}, err
+		}
+		r.Warning = "云端查询失败，显示上次保存的数据"
+		return r, nil
+	}
+	if events, ok := rows.([]cloud.Event); ok {
+		var prior []cloud.Event
+		e := a.db.QueryRow(ctx, "select payload from ding.reports where family=$1 and subject=$2 and metric=$3 and period=$4", b.Family, b.Subject, b.Metric, b.Period).Scan(&prior)
+		if e == nil {
+			rows = mergeEvents(events, prior)
+		}
+	}
+	r.At = time.Now().UTC()
+	r.Rows, err = json.Marshal(rows)
+	if err != nil {
+		return report{}, err
+	}
+	_, err = a.db.Exec(ctx, `insert into ding.reports(family,subject,metric,period,fetched_at,payload) values($1,$2,$3,$4,$5,$6)
+ on conflict(family,subject,metric,period) do update set fetched_at=excluded.fetched_at,payload=excluded.payload`, b.Family, b.Subject, b.Metric, b.Period, r.At, r.Rows)
+	if err != nil {
+		r.Warning = "数据已获取，但未能保存历史副本"
+	}
+	return r, nil
+}
+func (a *app) act(ctx context.Context, b input) error {
+	d, ok := a.lookup(b)
+	if !ok || d.Serial == "" || !b.Confirm || b.RequestID == "" {
+		return errors.New("请重新选择设备并确认操作")
+	}
+	if time.Since(a.snapshot.At) > 2*time.Minute || a.problem != "" {
+		return errors.New("请先刷新设备状态")
+	}
+	if e := a.c.Preflight(ctx, a.token, d, b.Action, b.Portions); e != nil {
+		return e
+	}
+	// Reserve before sending. A crash or network timeout must never replay a physical action.
+	tx, e := a.db.Begin(ctx)
+	if e != nil {
+		return errors.New("无法记录操作")
+	}
+	defer tx.Rollback(context.Background())
+	if _, e = tx.Exec(ctx, "select pg_advisory_xact_lock(hashtext($1))", d.Serial); e != nil {
+		return errors.New("设备锁不可用")
+	}
+	tag, e := tx.Exec(ctx, reserveCommand, b.RequestID, d.Serial, b.Action, b.Portions)
+	if e != nil || tag.RowsAffected() != 1 || tx.Commit(ctx) != nil {
+		return errors.New("操作未发送，请检查是否重复提交或在一分钟内操作过该设备")
+	}
+	if b.Action == "plan" {
+		if e = a.c.ReplacePlan(ctx, a.token, d, b.Base, b.Meals); e != nil {
+			return e
+		}
+	} else if e = a.c.Act(ctx, a.token, d, b.Action, b.Portions); e != nil {
+		return errors.New("执行结果未知，请先核对设备和时间线，勿重复操作")
+	}
+	if _, e = a.db.Exec(ctx, "update ding.commands set outcome='accepted' where request_id=$1", b.RequestID); e != nil {
+		return errors.New("云端已受理，本地记录更新失败，请勿重复操作")
+	}
+	return nil
+}
+func (a *app) commands(ctx context.Context, b input, w http.ResponseWriter) error {
+	d, ok := a.lookup(b)
+	if !ok || d.Serial == "" {
+		return errors.New("设备不可用")
+	}
+	rows, e := a.db.Query(ctx, "select sent_at,action,portions,outcome from ding.commands where device=$1 order by sent_at desc limit 30", d.Serial)
+	if e != nil {
+		return errors.New("查询失败")
+	}
+	defer rows.Close()
+	type item struct {
+		At       time.Time
+		Action   string
+		Portions int
+		Outcome  string
+	}
+	out := []item{}
+	for rows.Next() {
+		var i item
+		if rows.Scan(&i.At, &i.Action, &i.Portions, &i.Outcome) != nil {
+			return errors.New("无法读取操作")
+		}
+		out = append(out, i)
+	}
+	if rows.Err() != nil {
+		return errors.New("操作记录不完整")
+	}
+	return json.NewEncoder(w).Encode(out)
+}
+
+const reserveCommand = `insert into ding.commands(request_id,device,action,portions)
+ select $1,$2,$3,$4 where not exists(select 1 from ding.commands where device=$2 and sent_at>now()-interval '60 seconds') on conflict do nothing`
+
+func mergeEvents(current, previous []cloud.Event) []cloud.Event {
+	seen := map[string]bool{}
+	out := []cloud.Event{}
+	for _, e := range append(current, previous...) {
+		key := e.ID
+		if key == "" {
+			key = e.Time + "|" + e.Title
+		}
+		if !seen[key] {
+			out = append(out, e)
+			seen[key] = true
+		}
+	}
+	sort.SliceStable(out, func(i, j int) bool { return out[i].Time > out[j].Time })
+	return out
+}

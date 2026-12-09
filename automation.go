@@ -1,0 +1,131 @@
+package main
+
+import (
+	"crypto/rand"
+	"crypto/sha256"
+	"crypto/subtle"
+	"encoding/base64"
+	"encoding/json"
+	"fmt"
+	"homerunding/internal/cloud"
+	"net/http"
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"time"
+)
+
+const automationPath = "/api/v1/automation"
+
+func initAutomation(dir string) error {
+	if err := os.MkdirAll(dir, 0700); err != nil {
+		return err
+	}
+	key := make([]byte, 32)
+	if _, err := rand.Read(key); err != nil {
+		return err
+	}
+	file, err := os.OpenFile(filepath.Join(dir, "automation.key"), os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
+	if err != nil {
+		return err
+	}
+	_, err = fmt.Fprintln(file, base64.RawURLEncoding.EncodeToString(key))
+	closeErr := file.Close()
+	if err != nil {
+		return err
+	}
+	return closeErr
+}
+
+func countValue(s string) any {
+	n, e := strconv.Atoi(s)
+	if e != nil || n < 0 {
+		return nil
+	}
+	return n
+}
+
+// Only expose explicitly selected metrics. Never export the account snapshot,
+// credentials, household identifiers, pet profiles or raw device serials here.
+func automationState(data []byte, now time.Time, maxAge time.Duration) map[string]any {
+	var state struct {
+		Connected bool
+		Problem   string
+		Snapshot  *cloud.Snapshot
+	}
+	_ = json.Unmarshal(data, &state)
+	devices := map[string]any{}
+	result := map[string]any{"available": false, "updated_at": nil, "devices": devices}
+	if !state.Connected || state.Snapshot == nil {
+		return result
+	}
+	s := state.Snapshot
+	result["updated_at"] = s.At
+	result["available"] = state.Problem == "" && !s.At.After(now) && now.Sub(s.At) <= maxAge
+	for _, f := range s.Families {
+		for _, d := range f.Devices {
+			if d.Serial == "" {
+				continue
+			}
+			id := fmt.Sprintf("d_%x", sha256.Sum256([]byte(d.Serial)))[:18]
+			var online any
+			if d.Status == "1" || d.Status == "0" {
+				online = d.Status == "1"
+			}
+			item := map[string]any{"name": d.Name, "online": online, "alerts": len(d.Alerts), "warnings": len(d.Warnings), "kind": "other"}
+			if d.IsBox() {
+				item["kind"] = "litter_box"
+				today, _ := d.Settings["Today"].(map[string]any)
+				item["visits"] = today["num"]
+				item["litter_ok"] = d.Margin["Drum"]
+				item["refill_ok"] = d.Margin["SandBucket"]
+				item["bin_space_ok"] = d.Margin["Dustbin"]
+			} else if d.IsFeeder() {
+				item["kind"] = "feeder"
+				item["scheduled_portions"] = countValue(d.Feed["timer"])
+				item["planned_portions"] = countValue(d.Feed["total"])
+				item["manual_portions"] = countValue(d.Feed["manual"])
+				item["food_low"] = d.Settings["LackFood"]
+				item["jammed"] = d.Settings["DeviceJamStatus"]
+			}
+			devices[id] = item
+		}
+	}
+	return result
+}
+func (a *app) withAutomation(host, key string, next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		auth := r.Header.Get("Authorization")
+		if r.URL.Path != automationPath {
+			if strings.HasPrefix(strings.ToLower(auth), "bearer ") {
+				http.Error(w, "Forbidden", 403)
+				return
+			}
+			next.ServeHTTP(w, r)
+			return
+		}
+		w.Header().Set("Cache-Control", "no-store")
+		if key == "" {
+			http.NotFound(w, r)
+			return
+		}
+		if r.Host != host || r.Header.Get("Origin") != "" {
+			http.Error(w, "Forbidden", 403)
+			return
+		}
+		if subtle.ConstantTimeCompare([]byte(auth), []byte("Bearer "+key)) != 1 {
+			w.Header().Set("WWW-Authenticate", "Bearer")
+			http.Error(w, "Unauthorized", 401)
+			return
+		}
+		if r.Method != http.MethodGet {
+			w.Header().Set("Allow", "GET")
+			http.Error(w, "GET only", 405)
+			return
+		}
+		data, _ := a.updates.current()
+		w.Header().Set("Content-Type", "application/json")
+		json.NewEncoder(w).Encode(automationState(data, time.Now(), a.maxAge))
+	})
+}

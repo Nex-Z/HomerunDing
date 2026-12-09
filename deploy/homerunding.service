@@ -1,0 +1,23 @@
+[Unit]
+Description=HomerunDing
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+User=homerunding
+Group=homerunding
+WorkingDirectory=/var/lib/homerunding
+ExecStart=/usr/local/bin/homerunding -config /var/lib/homerunding -interval 60s
+Restart=on-failure
+RestartSec=10
+StateDirectory=homerunding
+StateDirectoryMode=0700
+UMask=0077
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+
+[Install]
+WantedBy=multi-user.target

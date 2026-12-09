@@ -1,0 +1,279 @@
+@import "tailwindcss" source(none);
+@source "./**/*.tsx";
+@source "../index.html";
+@theme {
+  --color-primary: #a74019;
+  --color-primary-foreground: white;
+  --color-accent: #f3e8dc;
+  --color-accent-foreground: #813214;
+  --color-ring: #b4552a;
+}
+body {
+  background: #faf8f4;
+  color: #2e2925;
+  font:
+    16px/1.6 system-ui,
+    "Microsoft YaHei",
+    sans-serif;
+}
+header,
+.row,
+header strong,
+small,
+.input {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+header,
+.row {
+  justify-content: space-between;
+}
+header {
+  padding: 20px 5%;
+  border-bottom: 1px solid #e6e1da;
+}
+header strong {
+  font-size: 21px;
+  letter-spacing: -0.6px;
+}
+header svg,
+article > svg {
+  color: #ac471e;
+}
+main {
+  max-width: 1080px;
+  margin: 5vh auto;
+  padding: 0 24px;
+}
+.login {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  align-items: center;
+  gap: 9%;
+  min-height: 65vh;
+}
+.art {
+  width: 100%;
+}
+form {
+  width: 100%;
+  max-width: 400px;
+}
+h1 {
+  font-size: clamp(26px, 3vw, 36px);
+  font-weight: 700;
+  letter-spacing: -0.04em;
+}
+h2 {
+  font-size: 24px;
+  font-weight: 650;
+  margin-top: 36px;
+}
+h3 {
+  font-size: 19px;
+  font-weight: 650;
+  margin: 14px 0 6px;
+}
+p,
+small {
+  color: #68615a;
+}
+small {
+  font-size: 13px;
+}
+form small {
+  margin-top: 18px;
+  justify-content: center;
+}
+.tabs {
+  display: flex;
+  border-bottom: 1px solid #dcd6cd;
+  margin: 24px 0;
+  gap: 28px;
+}
+.tabs button {
+  padding: 9px 0;
+  border-bottom: 2px solid transparent;
+}
+.tabs [aria-pressed="true"] {
+  color: #a74019;
+  border-color: currentColor;
+  font-weight: 650;
+}
+button:enabled {
+  cursor: pointer;
+}
+label {
+  font-size: 14px;
+  font-weight: 600;
+}
+.input {
+  background: white;
+  border: 1px solid #ccc6bd;
+  border-radius: 9px;
+  margin: 6px 0 19px;
+  padding: 0 14px;
+}
+.input:focus-within {
+  outline: 2px solid #af522a;
+}
+input {
+  min-width: 0;
+  flex: 1;
+  height: 48px;
+  outline: none;
+}
+.input button {
+  color: #9a3917;
+  padding: 0 4px;
+}
+form p[role] {
+  margin-bottom: 14px;
+  font-size: 14px;
+}
+
+article {
+  background: white;
+  border: 1px solid #e7e1d9;
+  border-radius: 16px;
+  padding: 24px;
+}
+article .row {
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid #eee;
+}
+
+.warn {
+  color: #902c10;
+  background: #ffeee5;
+  padding: 12px;
+  border-radius: 8px;
+  margin: 10px 0;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 700px) {
+  main {
+    margin: 22px auto;
+  }
+  .login {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+  .art {
+    width: 155px;
+  }
+  header {
+    padding: 14px 18px;
+  }
+  header strong {
+    font-size: 17px;
+    gap: 6px;
+  }
+  .tabs {
+    margin: 14px 0;
+  }
+  .input {
+    margin-bottom: 12px;
+  }
+}
+.filters,
+.event,
+.trend {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin: 16px 0;
+}
+.filters select,
+dialog select,
+.filters input {
+  border: 1px solid #ccc6bd;
+  border-radius: 8px;
+  height: 38px;
+  padding: 0 10px;
+  min-width: 105px;
+}
+.event {
+  align-items: start;
+  border-top: 1px solid #eee;
+  padding-top: 12px;
+}
+.event time {
+  color: #78675c;
+  font-variant-numeric: tabular-nums;
+}
+.trend {
+  display: grid;
+  grid-template-columns: 85px 1fr 74px;
+  font-size: 14px;
+}
+.trend b {
+  text-align: right;
+}
+meter {
+  width: 100%;
+  height: 18px;
+}
+meter::-webkit-meter-optimum-value {
+  background: #bf582e;
+}
+
+dialog {
+  margin: auto;
+  padding: 24px;
+  max-width: min(90vw, 420px);
+  border-radius: 16px;
+  color: inherit;
+}
+dialog::backdrop {
+  background: #261c1888;
+}
+dialog p,
+details {
+  margin: 16px 0;
+}
+summary {
+  cursor: pointer;
+}
+.reports button[data-variant="outline"] {
+  border-color: #d8cfc6;
+}
+@media (max-width: 480px) {
+  article {
+    padding: 18px;
+  }
+  .filters {
+    gap: 7px;
+  }
+  .trend {
+    grid-template-columns: 72px 1fr 65px;
+  }
+}
+.bark {
+  margin: 14px 0;
+}
+.bark article {
+  margin-top: 14px;
+  max-width: 680px;
+}
+.bark label {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 12px 0;
+}
+.rule input {
+  flex: none;
+  width: 19px;
+  height: 19px;
+  accent-color: #a74019;
+}
+.bark select {
+  border: 1px solid #ccc;
+  padding: 6px;
+  border-radius: 8px;
+}

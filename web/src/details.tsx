@@ -1,0 +1,261 @@
+import {
+  ChevronRight,
+  Utensils,
+  Brush,
+  Plus,
+  Minus,
+  Settings2,
+  History,
+} from "lucide-react";
+import { useState, useRef } from "react";
+import { Button } from "./components/ui/button";
+export async function request<T>(path: string, body?: unknown): Promise<T> {
+  const res = await fetch("/api/" + path, {
+    method: body ? "POST" : "GET",
+    headers: { "X-HomerunDing": "1", "Content-Type": "application/json" },
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  const data = await res.json();
+  if (!res.ok) throw Error(data.error || "请求失败");
+  return data;
+}
+type Target = { family: string; subject: string };
+const msg = (e: unknown) => (e instanceof Error ? e.message : "请求失败");
+const labels: Record<string, string> = {
+  clean: "清理",
+  fill: "补砂",
+  feed: "立即喂食",
+  plan: "修改喂食计划",
+};
+const settings: Record<string, string> = {
+  lock: "童锁",
+  night: "夜间模式",
+  cleaning: "自动清理",
+  sand: "自动补砂",
+};
+for (const [k, v] of Object.entries(settings)) {
+  labels[k + "On"] = "开启" + v;
+  labels[k + "Off"] = "关闭" + v;
+}
+type Log = { At: string; Action: string; Portions: number; Outcome: string };
+export function Actions({
+  family,
+  subject,
+  actions,
+  quick = false,
+  href,
+  info,
+  nav,
+  children,
+  showSettings,
+  switches,
+  name,
+}: {
+  actions: string[];
+  quick?: boolean;
+  href?: string;
+  info: React.ReactNode;
+  nav?: React.ReactNode;
+  children?: React.ReactNode;
+  showSettings?: boolean;
+  switches: Record<string, boolean | undefined>;
+  name: string;
+} & Target) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  const [action, A] = useState(""),
+    [n, N] = useState(1),
+    [busy, B] = useState(false),
+    [note, S] = useState(""),
+    [logs, L] = useState<Log[]>();
+  const portions = action === "feed" || action === "fill";
+  const setting = /On$|Off$/.test(action);
+  async function history() {
+    try {
+      L(await request<Log[]>("commands", { family, subject }));
+    } catch (e) {
+      S(msg(e));
+    }
+  }
+  async function send() {
+    if (busy) return;
+    B(true);
+    S("");
+    dialog.current?.close();
+    try {
+      await request("action", {
+        family,
+        subject,
+        action,
+        portions: portions ? n : 0,
+        confirm: true,
+        requestID: crypto.randomUUID(),
+      });
+      S(
+        setting
+          ? "已回读并确认设备设置。"
+          : "云端已受理，请在设备时间线核对执行结果。",
+      );
+    } catch (e) {
+      S(msg(e) + "。请核对设备后再操作。");
+    } finally {
+      B(false);
+      if (!quick) void history();
+    }
+  }
+  return (
+    <>
+      <div className="filters">
+        {actions?.map((x) => (
+          <Button
+            key={x}
+            disabled={busy}
+            onClick={() => {
+              A(x);
+              N(1);
+              dialog.current?.showModal();
+            }}
+          >
+            {x === "feed" ? <Utensils /> : x === "clean" ? <Brush /> : <Plus />}
+            {labels[x]}
+          </Button>
+        ))}
+        {quick ? (
+          <a className="more" href={href}>
+            设备详情
+            <ChevronRight />
+          </a>
+        ) : (
+          <Button
+            aria-expanded={!!logs}
+            variant="ghost"
+            onClick={() => (logs ? L(undefined) : void history())}
+          >
+            <History />
+            {logs ? "收起日志" : "操作日志"}
+          </Button>
+        )}
+      </div>
+      {note && (
+        <p role="status" className="feedback">
+          {note}
+        </p>
+      )}
+      {!quick && logs && (
+        <section className="logList">
+          <h3>
+            <History />
+            面板操作
+          </h3>
+          {!logs.length && (
+            <p className="caption">还没有通过面板操作过设备。</p>
+          )}
+          {logs.map((x, i) => (
+            <div className="detailLine" key={i}>
+              <div>
+                {labels[x.Action]} {x.Portions ? x.Portions + " 份" : ""}
+                <small>{new Date(x.At).toLocaleString()}</small>
+              </div>
+              {x.Outcome === "accepted" ? "已受理" : "结果未知"}
+            </div>
+          ))}
+        </section>
+      )}
+      {!quick && (
+        <div className="devicePanel">
+          {nav}
+          {!quick && showSettings && (
+            <section className="settingPanel">
+              <h3>
+                <Settings2 />
+                设备设置
+              </h3>
+              {Object.entries(switches).map(
+                ([k, v]) =>
+                  typeof v === "boolean" && (
+                    <button
+                      className="switchLine"
+                      key={k}
+                      role="switch"
+                      aria-checked={v}
+                      disabled={busy}
+                      onClick={() => {
+                        A(k + (v ? "Off" : "On"));
+                        dialog.current?.showModal();
+                      }}
+                    >
+                      <span>
+                        {settings[k]}
+                        <small>
+                          {
+                            {
+                              lock: "锁定设备上的实体按键",
+                              night: "沿用设备当前的夜间时段",
+                              cleaning: "猫咪离开后按设备间隔清理",
+                              sand: "按余量自动补充猫砂",
+                            }[k]
+                          }
+                        </small>
+                      </span>
+                      <i />
+                    </button>
+                  ),
+              )}
+              {info}
+            </section>
+          )}
+          {children}
+        </div>
+      )}
+      <dialog ref={dialog} aria-label={labels[action]} className="confirmSheet">
+        <div className="dialogHead">
+          <span
+            className={
+              "artwork " + (actions?.includes("feed") ? "feedArt" : "boxArt")
+            }
+          />
+          <div>
+            <small>{name}</small>
+            <h3>{labels[action]}</h3>
+          </div>
+        </div>
+        {portions && (
+          <div className="stepper">
+            <span>操作份数</span>
+            <button
+              aria-label="减少一份"
+              disabled={n <= 1}
+              onClick={() => N(n - 1)}
+            >
+              <Minus />
+            </button>
+            <b>{n} 份</b>
+            <button
+              aria-label="增加一份"
+              disabled={n >= (action === "fill" ? 3 : 8)}
+              onClick={() => N(n + 1)}
+            >
+              <Plus />
+            </button>
+          </div>
+        )}
+        <p>
+          {setting
+            ? "请确认修改设备设置。"
+            : action === "feed"
+              ? "请核对今日喂食量及下一次计划。"
+              : "请确认猫咪已离开，设备周围安全。"}
+          操作会立即发送。
+        </p>
+        <div className="filters">
+          <Button variant="outline" onClick={() => dialog.current?.close()}>
+            取消
+          </Button>
+          <Button disabled={busy} onClick={() => void send()}>
+            确认{labels[action]}
+            {portions ? " " + n + " 份" : ""}
+          </Button>
+        </div>
+      </dialog>
+    </>
+  );
+}
