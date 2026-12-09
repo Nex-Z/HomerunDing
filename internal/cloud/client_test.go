@@ -125,7 +125,7 @@ func TestReports(t *testing.T) {
 	c := fixture(t, func(path string, p params) string {
 		switch path {
 		case "/petWeight/dateList":
-			return `{"code":200,"data":{"list":[{"doDate":"2026-07-15","weight":4321},{"weight":null}]}}`
+			return `{"code":200,"data":{"list":[{"doDate":"2026-07-15","weight":4321},{"weight":null},{"weight":0,"avgTimes":"NaN"}]}}`
 		case "/v2/devicesDynamic/list":
 			return `{"code":200,"data":{"list":[{"id":7,"body":{"title":"visit"},"petList":[{"nikename":"Momo"}]}]}}`
 		default:
@@ -134,7 +134,7 @@ func TestReports(t *testing.T) {
 		}
 	})
 	points, e := c.Trend(context.Background(), "t", "1", "weight", "day")
-	if e != nil || *points[0].Value != 4.321 || points[1].Value != nil {
+	if e != nil || *points[0].Value != 4.321 || points[1].Value != nil || points[2].Value != nil || points[2].Seconds != nil {
 		t.Fatal(points, e)
 	}
 	events, e := c.Events(context.Background(), "t", "s", "2026-07-15")

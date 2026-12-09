@@ -184,6 +184,22 @@ async function main() {
             await p.locator(".dayStrip button").nth(5).click();
             await p.waitForSelector(".sourceNote");
             await check("events");
+            if (process.env.PANEL_SHARED_DAY) {
+              await p.getByLabel("记录日期").fill(process.env.PANEL_SHARED_DAY);
+              const shared = p
+                .locator(".visitGroups button")
+                .filter({ hasText: "多只关联" });
+              await shared.click();
+              assert.equal(await shared.getAttribute("aria-pressed"), "true");
+              await p.locator(".sharedVisit").first().waitFor();
+              assert.equal(
+                await p.locator(".timeline li").count(),
+                await p.locator(".sharedVisit").count(),
+              );
+              await check("sharedVisits");
+              await click("全部动态");
+              assert.equal(await shared.getAttribute("aria-pressed"), "false");
+            }
             await click("清理计划");
             const single = p.locator(".singlePlans");
             await single.locator("summary").waitFor();

@@ -1859,3 +1859,69 @@
   min-height: 44px;
   font-size: 15px;
 }
+
+.visitSummary {
+  margin: 12px 0 24px;
+}
+.visitHeading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-size: 15px;
+}
+.visitHeading button {
+  color: var(--ink);
+  font-size: 14px;
+  min-height: 44px;
+  padding: 0 5px;
+}
+.visitHeading button[aria-pressed="true"] {
+  font-weight: 650;
+}
+.visitGroups {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 7px;
+}
+.shell .visitGroups button {
+  display: grid;
+  gap: 5px;
+  justify-items: center;
+  background: var(--paper);
+  border: 1px solid transparent;
+  border-radius: 14px;
+  padding: 12px 2px;
+  color: #413932;
+  min-width: 0;
+}
+.visitGroups span {
+  font-size: 13px;
+}
+.visitGroups strong {
+  font-size: 17px;
+  font-variant-numeric: tabular-nums;
+}
+.shell .visitGroups button[aria-pressed="true"] {
+  background: var(--tone);
+  color: var(--ink);
+  border-color: currentColor;
+}
+.shell .visitGroups button:disabled {
+  opacity: 1;
+  color: var(--muted);
+}
+.visitSummary small,
+.timeline .sharedVisit {
+  display: block;
+  line-height: 1.65;
+}
+.visitSummary small {
+  margin: 10px 0;
+  color: var(--muted);
+}
+.timeline .sharedVisit {
+  margin: 0 0 4px;
+  color: #855026;
+}

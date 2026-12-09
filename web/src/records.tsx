@@ -152,6 +152,60 @@ function Calendar({
     </>
   );
 }
+const visitGroups = ["未识别", "单只关联", "多只关联"] as const;
+function visitGroup(row: Row) {
+  return Math.min(row.Pets?.length ?? 0, 2);
+}
+function DeviceActivity({ rows }: { rows: Row[] }) {
+  const [filter, setFilter] = useState<number | null>(null);
+  const visits = rows.filter((r) => r.Title.startsWith("如厕"));
+  if (!visits.length) return <Timeline rows={rows} pet={false} />;
+  const counts = [0, 0, 0];
+  for (const row of visits) counts[visitGroup(row)]++;
+  const shown =
+    filter === null ? rows : visits.filter((r) => visitGroup(r) === filter);
+  return (
+    <>
+      <section className="visitSummary" aria-label="如厕归属">
+        <div className="visitHeading">
+          <strong>记录中有 {visits.length} 次如厕</strong>
+          <button
+            type="button"
+            aria-pressed={filter === null}
+            onClick={() => setFilter(null)}
+          >
+            全部动态
+          </button>
+        </div>
+        <div className="visitGroups">
+          {[1, 2, 0].map((k) => (
+            <button
+              key={k}
+              type="button"
+              disabled={!counts[k] && filter !== k}
+              aria-pressed={filter === k}
+              onClick={() => setFilter(filter === k ? null : k)}
+            >
+              <span>{visitGroups[k]}</span>
+              <strong>{counts[k]} 次</strong>
+            </button>
+          ))}
+        </div>
+        <small>
+          {counts[2]
+            ? "多只关联表示无法确定是哪一只。同一条设备记录只计一次。"
+            : "按设备记录统计，点选分类可筛选如厕明细。"}
+        </small>
+      </section>
+      {shown.length ? (
+        <Timeline rows={shown} pet={false} />
+      ) : (
+        <Empty>这类记录已更新，可返回全部动态。</Empty>
+      )}
+    </>
+  );
+}
+
 function Timeline({ rows, pet }: { rows: Row[]; pet: boolean }) {
   return (
     <ol className="timeline">
@@ -178,7 +232,8 @@ function Timeline({ rows, pet }: { rows: Row[]; pet: boolean }) {
               </div>
             </li>
           );
-        const toilet = x.Title.startsWith("如厕"),
+        const shared = (x.Pets?.length ?? 0) > 1,
+          toilet = x.Title.startsWith("如厕"),
           feed = /^(计划出粮|部分出粮).* · /.test(x.Title),
           warning = /失败|未出|已终止|待核对/.test(x.Title),
           Icon = warning
@@ -199,13 +254,20 @@ function Timeline({ rows, pet }: { rows: Row[]; pet: boolean }) {
             <div>
               <b>
                 {toilet
-                  ? pet
-                    ? "如厕"
-                    : (x.Pets?.join("、") || "未识别宠物") + " · 如厕"
+                  ? shared
+                    ? "如厕 · 多只关联"
+                    : pet
+                      ? "如厕"
+                      : (x.Pets?.join("、") || "未识别宠物") + " · 如厕"
                   : feed
                     ? x.Title.split(" · ")[0]
                     : x.Title || "设备动态"}
               </b>
+              {toilet && shared && (
+                <small className="sharedVisit">
+                  关联档案 · {x.Pets?.join("、")}
+                </small>
+              )}
               {toilet || feed ? (
                 <small>{x.Title.split(" · ").slice(1).join(" · ")}</small>
               ) : (
@@ -219,7 +281,7 @@ function Timeline({ rows, pet }: { rows: Row[]; pet: boolean }) {
   );
 }
 function Chart({
-  rows: source,
+  rows: input,
   weight,
   period,
   at,
@@ -232,6 +294,9 @@ function Chart({
   openDay: (date: string) => void;
 }) {
   const [selected, select] = useState("");
+  const source = weight
+    ? input.map((r) => (r.Value === 0 ? { ...r, Value: null } : r))
+    : input;
   const day = period === "day";
   const end = localDay(new Date(at));
   // Keep gaps visible and anchor cached reports to the day they were fetched.
@@ -471,6 +536,11 @@ export function Reports({
           {data.Warning && <p className="warn">{data.Warning}</p>}
           {!data.Rows?.length ? (
             <Empty>{timeline ? "这一天还没有记录" : "这段时间暂无数据"}</Empty>
+          ) : box && metric === "events" ? (
+            <DeviceActivity
+              key={family + ":" + subject + ":" + date}
+              rows={data.Rows}
+            />
           ) : timeline ? (
             <Timeline rows={data.Rows} pet={pet} />
           ) : (
@@ -491,8 +561,12 @@ export function Reports({
             {metric === "history"
               ? "按面板观测时间展示。未记录表示该次没有读数。查询时间"
               : timeline
-                ? "合并霍曼云端和本地记录，早期历史可能不完整"
-                : "霍曼云端统计"}{" "}
+                ? pet && data.Rows?.some((row) => (row.Pets?.length ?? 0) > 1)
+                  ? "多只关联的记录无法确定是哪一只宠物。"
+                  : "合并霍曼云端和本地记录，早期历史可能不完整"
+                : pet
+                  ? "霍曼按宠物统计。同一次如厕可能关联多只宠物，请勿相加作为全家总数。"
+                  : "霍曼云端统计"}{" "}
             ·{" "}
             {new Date(data.At).toLocaleTimeString("zh-CN", {
               hour: "2-digit",

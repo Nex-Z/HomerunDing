@@ -137,7 +137,7 @@ func (c *Client) Trend(ctx context.Context, t, id, metric, period string) ([]Poi
 	out := []Point{}
 	for _, row := range r.List {
 		point := Point{}
-		if n, e := strconv.ParseFloat(str(row, "avgTimes"), 64); e == nil {
+		if n, e := strconv.ParseFloat(str(row, "avgTimes"), 64); e == nil && n >= 0 && n < 1e9 {
 			point.Seconds = &n
 		}
 		for _, k := range []string{"doDate", "doMonth", "weeek", "week", "doWeek", "date"} {
@@ -145,7 +145,7 @@ func (c *Client) Trend(ctx context.Context, t, id, metric, period string) ([]Poi
 				break
 			}
 		}
-		if n, e := strconv.ParseFloat(str(row, key), 64); e == nil && n >= 0 && n < 1e9 {
+		if n, e := strconv.ParseFloat(str(row, key), 64); e == nil && n >= 0 && n < 1e9 && (metric != "weight" || n > 0) {
 			if metric == "weight" {
 				n /= 1000
 			}
