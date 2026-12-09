@@ -69,6 +69,7 @@ func testReviewStore(t *testing.T, a *app) {
 	if _, err := a.saveReview(ctx, b); err != nil {
 		t.Fatal(err)
 	}
+	a.publish()
 	w := httptest.NewRecorder()
 	if err := a.commands(ctx, b, w); err != nil {
 		t.Fatal(err)
@@ -79,5 +80,93 @@ func testReviewStore(t *testing.T, a *app) {
 	}
 	if json.Unmarshal(w.Body.Bytes(), &logs) != nil || len(logs) != 1 || logs[0].ID != id || logs[0].Outcome != "accepted" || logs[0].Review.Result != "unclear" || logs[0].Review.Version != 2 {
 		t.Fatal("review or transport outcome lost")
+	}
+
+	if _, err := a.db.Exec(ctx, `insert into ding.commands(request_id,device,action,portions,outcome,sent_at)
+ select md5('page'||i)::uuid,'box','plan',0,'unknown','2020-01-01' from generate_series(1,31)i`); err != nil {
+		t.Fatal(err)
+	}
+	type entry struct {
+		ID      string
+		HasMore bool
+		Outcome string
+		Review  commandReview
+	}
+	page := func(before string) []entry {
+		w := httptest.NewRecorder()
+		if err := a.commands(ctx, input{Family: "home", Subject: "box", BeforeID: before}, w); err != nil {
+			t.Fatal(err)
+		}
+		var rows []entry
+		if json.Unmarshal(w.Body.Bytes(), &rows) != nil {
+			t.Fatal("invalid page")
+		}
+		return rows
+	}
+	first := page("")
+	if len(first) != 30 || !first[29].HasMore {
+		t.Fatal("missing cursor")
+	}
+	rest := page(first[29].ID)
+	if len(rest) != 2 || rest[1].HasMore {
+		t.Fatal("wrong last page")
+	}
+	seen := map[string]bool{}
+	for _, row := range append(first, rest...) {
+		if seen[row.ID] {
+			t.Fatal("duplicate across pages")
+		}
+		seen[row.ID] = true
+	}
+	b.RequestID = rest[0].ID
+	b.Version = 0
+	b.Value = "done"
+	if _, err := a.evidence(ctx, b); err == nil {
+		t.Fatal("settings have no physical evidence")
+	}
+	if _, err := a.saveReview(ctx, b); err != nil {
+		t.Fatal(err)
+	}
+	row := page(first[29].ID)[0]
+	if row.Outcome != "unknown" || row.Review.Result != "done" {
+		t.Fatal("manual review replaced original outcome")
+	}
+	if _, err := a.db.Exec(ctx, "update ding.commands set outcome='verified' where request_id=$1", b.RequestID); err != nil {
+		t.Fatal(err)
+	}
+	b.Version = 1
+	if _, err := a.saveReview(ctx, b); err == nil {
+		t.Fatal("accepted review for verified setting")
+	}
+	intent := input{Family: "home", Subject: "other", Action: "plan", RequestID: "44444444-4444-4444-8444-444444444444", Meals: []cloud.Meal{{Time: "08:00", Mask: 65, Portions: 3}}}
+	if err := a.reserve(ctx, intent, "other", "plan", time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	w = httptest.NewRecorder()
+	if err := a.commands(ctx, intent, w); err != nil {
+		t.Fatal(err)
+	}
+	var requested []struct{ Intent []string }
+	if json.Unmarshal(w.Body.Bytes(), &requested) != nil || len(requested) != 1 || len(requested[0].Intent) != 1 || requested[0].Intent[0] != "08:00 · 周一、日 · 3 份 · 关闭" {
+		t.Fatal("lost requested settings")
+	}
+	a.token = ""
+	a.publish()
+	if err := a.commands(ctx, b, httptest.NewRecorder()); err == nil {
+		t.Fatal("logs visible after logout")
+	}
+}
+
+func TestCommandIntent(t *testing.T) {
+	night := input{Action: "nightWindow", Night: cloud.NightEdit{Start: "22:00", End: "08:00"}}
+	if got := commandIntent(night); len(got) != 1 || got[0] != "22:00 至 次日 08:00" {
+		t.Fatal(got)
+	}
+	night.Night.End = "unexpected"
+	if commandIntent(night) != nil {
+		t.Fatal("unrecognized input retained")
+	}
+	if got := commandIntent(input{Action: "cleanPlan", Clear: true}); len(got) != 1 || got[0] != "清空定时清理计划" {
+		t.Fatal(got)
 	}
 }

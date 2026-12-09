@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"github.com/jackc/pgx/v5"
@@ -66,6 +67,13 @@ func (a *app) reserve(ctx context.Context, b input, serial, label string, receiv
 	tag, e := tx.Exec(ctx, reserveCommand, b.RequestID, serial, label, b.Portions)
 	if e != nil || tag.RowsAffected() != 1 {
 		return errors.New("未能登记新操作，请核对已有日志，勿重复提交")
+	}
+	if lines := commandIntent(b); len(lines) > 0 {
+		raw, _ := json.Marshal(lines)
+		_, err := tx.Exec(ctx, `insert into ding.reports(family,subject,metric,period,payload,fetched_at) values($1,$2,'commandIntent',($3::uuid)::text,$4,now())`, b.Family, serial, b.RequestID, raw)
+		if err != nil {
+			return errors.New("无法保存待核对的设置，本次未下发")
+		}
 	}
 	if tx.Commit(ctx) != nil {
 		return errors.New("无法确认操作登记结果，请先核对日志和设备")

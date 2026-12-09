@@ -11,6 +11,7 @@ import (
 )
 
 type input struct {
+	BeforeID                                                                      string
 	Version                                                                       int
 	Once                                                                          cloud.OnceEdit
 	Litter                                                                        cloud.LitterEdit
@@ -254,19 +255,24 @@ func commandOutcome(action string, err error) string {
 	return "verified"
 }
 func (a *app) commands(ctx context.Context, b input, w http.ResponseWriter) error {
-	d, ok := a.lookup(b)
-	if !ok || d.Serial == "" {
+	view, changed := a.localView(b)
+	if view == nil || b.Metric != "" {
 		return errors.New("设备不可用")
 	}
-	rows, e := a.db.Query(ctx, `select c.request_id::text,c.sent_at,c.action,c.portions,c.outcome,coalesce(r.payload,'{}'::jsonb)
+	rows, e := a.db.Query(ctx, `select c.request_id::text,c.sent_at,c.action,c.portions,c.outcome,coalesce(r.payload,'{}'::jsonb),coalesce(v.payload,'[]'::jsonb)
 	from ding.commands c left join ding.reports r on r.family=$2 and r.subject=c.device
 	and r.metric='commandReview' and r.period=c.request_id::text
-	where c.device=$1 order by c.sent_at desc limit 30`, d.Serial, b.Family)
+	left join ding.reports v on v.family=$2 and v.subject=c.device and v.metric='commandIntent' and v.period=c.request_id::text
+ where c.device=$1 and ($3::text='' or (c.sent_at,c.request_id)<(
+ select sent_at,request_id from ding.commands where device=$1 and request_id=nullif($3::text,'')::uuid))
+ order by c.sent_at desc,c.request_id desc limit 31`, b.Subject, b.Family, b.BeforeID)
 	if e != nil {
 		return errors.New("查询失败")
 	}
 	defer rows.Close()
 	type item struct {
+		Intent   []string `json:",omitempty"`
+		HasMore  bool     `json:",omitempty"`
 		ID       string
 		Review   commandReview
 		At       time.Time
@@ -277,13 +283,24 @@ func (a *app) commands(ctx context.Context, b input, w http.ResponseWriter) erro
 	out := []item{}
 	for rows.Next() {
 		var i item
-		if rows.Scan(&i.ID, &i.At, &i.Action, &i.Portions, &i.Outcome, &i.Review) != nil {
+		if rows.Scan(&i.ID, &i.At, &i.Action, &i.Portions, &i.Outcome, &i.Review, &i.Intent) != nil {
 			return errors.New("无法读取操作")
 		}
 		out = append(out, i)
 	}
 	if rows.Err() != nil {
 		return errors.New("操作记录不完整")
+	}
+	if len(out) > 30 {
+		out = out[:30]
+		out[29].HasMore = true
+	}
+	select {
+	case <-changed:
+		if current, _ := a.localView(b); current == nil {
+			return errors.New("家庭已变更，请重新打开日志")
+		}
+	default:
 	}
 	return json.NewEncoder(w).Encode(out)
 }

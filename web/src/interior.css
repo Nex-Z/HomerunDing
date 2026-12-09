@@ -1965,3 +1965,48 @@
 .sameDayBody .visitGroups span {
   font-size: 12px;
 }
+
+.shell .logList details.commandIntent {
+  margin: 8px 0;
+  padding: 0;
+  background: var(--paper);
+  border: 0;
+  border-radius: 12px;
+  box-shadow: none;
+}
+.commandIntent summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 11px 13px;
+  min-height: 44px;
+  color: var(--ink);
+  font-size: 14px;
+  cursor: pointer;
+}
+.commandIntent summary::-webkit-details-marker {
+  display: none;
+}
+.commandIntent[open] summary svg {
+  transform: rotate(90deg);
+}
+.commandIntent ul {
+  list-style: none;
+  margin: 0;
+  padding: 0 13px 10px;
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+.commandIntent li {
+  padding: 6px 0;
+  line-height: 1.55;
+}
+.commandIntent li + li {
+  border-top: 1px solid #e6ded4;
+}
+.logList h3 {
+  flex-wrap: wrap;
+}
+.logList h3 button {
+  margin-left: auto;
+}

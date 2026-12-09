@@ -238,6 +238,12 @@ func (a *app) api(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		ctx := r.Context()
+		if r.URL.Path == "/api/commands" {
+			if e := a.commands(ctx, b, w); e != nil {
+				fail(400, e.Error())
+			}
+			return
+		}
 		if r.URL.Path == "/api/report-cache" || (r.URL.Path == "/api/report" && b.Metric == "history") {
 			result, e := a.localReport(ctx, b)
 			if e != nil {
@@ -288,11 +294,6 @@ func (a *app) api(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 			json.NewEncoder(w).Encode(result)
-			return
-		case "/api/commands":
-			if e := a.commands(ctx, b, w); e != nil {
-				fail(400, e.Error())
-			}
 			return
 		case "/api/litter-options":
 			d, ok := a.lookup(b)

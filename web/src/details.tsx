@@ -75,6 +75,8 @@ for (const [k, v] of Object.entries(settings)) {
   labels[k + "Off"] = "关闭" + v;
 }
 type Log = {
+  HasMore?: boolean;
+  Intent?: string[];
   ID: string;
   Review: Review;
   At: string;
@@ -148,11 +150,29 @@ export function Actions({
         setCheck({ target: target(x), error: msg(e) });
     }
   }
-  async function history() {
+  const logSequence = useRef(0);
+  const [reading, setReading] = useState(false),
+    [logError, setLogError] = useState("");
+  async function history(beforeID?: string) {
+    const seq = ++logSequence.current;
+    setReading(true);
+    setLogError("");
     try {
-      L(await request<Log[]>("commands", { family, subject }));
+      const page = await request<Log[]>("commands", {
+        family,
+        subject,
+        beforeID,
+      });
+      if (seq === logSequence.current)
+        L((old) =>
+          beforeID && old
+            ? [...old.map((x) => ({ ...x, HasMore: false })), ...page]
+            : page,
+        );
     } catch (e) {
-      S(msg(e));
+      if (seq === logSequence.current) setLogError(msg(e));
+    } finally {
+      if (seq === logSequence.current) setReading(false);
     }
   }
   async function send() {
@@ -210,7 +230,11 @@ export function Actions({
           <Button
             aria-expanded={!!logs}
             variant="ghost"
-            onClick={() => (logs ? L(undefined) : void history())}
+            disabled={reading}
+            onClick={() => {
+              setLogError("");
+              logs ? L(undefined) : void history();
+            }}
           >
             <History />
             {logs ? "收起日志" : "操作日志"}
@@ -222,11 +246,23 @@ export function Actions({
           {note}
         </p>
       )}
+      {!quick && !logs && logError && (
+        <p role="alert" className="warn">
+          {logError}
+        </p>
+      )}
       {!quick && logs && (
         <section className="logList">
           <h3>
             <History />
-            面板操作
+            面板操作{" "}
+            <Button
+              variant="ghost"
+              disabled={reading}
+              onClick={() => void history()}
+            >
+              刷新最新日志
+            </Button>
           </h3>
           {!logs.length && (
             <p className="caption">还没有通过面板操作过设备。</p>
@@ -249,17 +285,34 @@ export function Actions({
                         : "下发结果未知"}
                 </span>
               </div>
-              {["feed", "clean", "fill"].includes(x.Action) &&
-                ["accepted", "unknown"].includes(x.Outcome) &&
+              {!!x.Intent?.length && (
+                <details className="commandIntent">
+                  <summary>
+                    本次请求的设置
+                    <ChevronRight size={17} />
+                  </summary>
+                  <ul>
+                    {x.Intent.map((line, i) => (
+                      <li key={i}>{line}</li>
+                    ))}
+                  </ul>
+                </details>
+              )}
+              {(x.Outcome === "unknown" ||
+                (["feed", "clean", "fill"].includes(x.Action) &&
+                  x.Outcome === "accepted")) &&
                 x.ID && (
                   <CommandReview
                     review={x.Review}
-                    load={() =>
-                      request("command-evidence", {
-                        family,
-                        subject,
-                        requestID: x.ID,
-                      })
+                    load={
+                      ["feed", "clean", "fill"].includes(x.Action)
+                        ? () =>
+                            request("command-evidence", {
+                              family,
+                              subject,
+                              requestID: x.ID,
+                            })
+                        : undefined
                     }
                     save={async (value) => {
                       const review = await request<Review>("command-review", {
@@ -280,6 +333,25 @@ export function Actions({
                 )}
             </div>
           ))}
+          {logError && (
+            <p role="alert" className="warn">
+              {logError}
+            </p>
+          )}
+          {reading && (
+            <p role="status" className="caption">
+              正在读取操作日志…
+            </p>
+          )}
+          {logs[logs.length - 1]?.HasMore && (
+            <Button
+              variant="ghost"
+              disabled={reading}
+              onClick={() => void history(logs[logs.length - 1].ID)}
+            >
+              查看更早的操作
+            </Button>
+          )}
         </section>
       )}
       {!quick && (

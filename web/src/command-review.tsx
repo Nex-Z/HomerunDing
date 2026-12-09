@@ -22,7 +22,7 @@ export function CommandReview({
   save,
 }: {
   review: Review;
-  load: () => Promise<Evidence>;
+  load?: () => Promise<Evidence>;
   save: (value: Result) => Promise<void>;
 }) {
   const [open, O] = useState(false),
@@ -32,6 +32,7 @@ export function CommandReview({
     [choice, C] = useState<Result | "">(""),
     [error, E] = useState("");
   async function refresh() {
+    if (!load) return;
     L(true);
     E("");
     try {
@@ -70,23 +71,32 @@ export function CommandReview({
         <ClipboardCheck aria-hidden />
         {review.Result
           ? "现场记录 · " + results[review.Result]
-          : "查看设备动态并核对"}
+          : load
+            ? "查看设备动态并核对"
+            : "核对设置结果"}
         <ChevronDown aria-hidden />
       </button>
       {open && (
         <div className="reviewBody">
-          <div className="reviewHeading">
-            <strong>操作后 15 分钟内的动态</strong>
-            <Button
-              variant="ghost"
-              disabled={loading || saving}
-              onClick={() => void refresh()}
-              aria-label="刷新本次设备动态"
-            >
-              <RefreshCw aria-hidden />
-            </Button>
-          </div>
-          <p>这里也会列出定时任务和其他人的操作，请结合现场判断。</p>
+          {load ? (
+            <div className="reviewHeading">
+              <strong>操作后 15 分钟内的动态</strong>
+              <Button
+                variant="ghost"
+                disabled={loading || saving}
+                onClick={() => void refresh()}
+                aria-label="刷新本次设备动态"
+              >
+                <RefreshCw aria-hidden />
+              </Button>
+            </div>
+          ) : (
+            <p>
+              请在设备设置或霍曼 App
+              中核对保存值。后续修改可能影响判断，无法确定时可记录为「无法确认」。
+            </p>
+          )}
+          {load && <p>这里也会列出定时任务和其他人的操作，请结合现场判断。</p>}
           {loading && <p role="status">正在读取设备动态…</p>}
           {!loading && data && (
             <>

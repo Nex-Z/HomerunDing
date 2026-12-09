@@ -75,6 +75,15 @@ async function main() {
         Outcome: "accepted",
         Review: { Result: "", Version: 0 },
       };
+      const setting = {
+        ...log,
+        ID: "older",
+        Intent: ["08:00 · 每天 · 4 份", "21:00 · 周一、三、五 · 2 份 · 关闭"],
+        Action: "plan",
+        Portions: 0,
+        Outcome: "unknown",
+        Review: { Result: "", Version: 0 },
+      };
       page.on("pageerror", (e) => errors.push(e.message));
       let release;
       const slow = new Promise((resolve) => {
@@ -107,7 +116,12 @@ async function main() {
           });
         }
         if (u.pathname === "/api/commands")
-          return route.fulfill({ json: [log] });
+          return route.fulfill({
+            json:
+              r.postDataJSON().beforeID === log.ID
+                ? [setting]
+                : [{ ...log, HasMore: true }],
+          });
         if (u.pathname === "/api/command-evidence")
           return route.fulfill({
             json: {
@@ -120,18 +134,19 @@ async function main() {
           });
         if (u.pathname === "/api/command-review") {
           const data = r.postDataJSON();
+          const entry = data.requestID === setting.ID ? setting : log;
           if (
             !data.confirm ||
-            data.requestID !== log.ID ||
-            data.version !== log.Review.Version
+            data.requestID !== entry.ID ||
+            data.version !== entry.Review.Version
           )
             return route.fulfill({ status: 409, json: { error: "stale" } });
-          log.Review = {
+          entry.Review = {
             Result: data.value,
             Version: data.version + 1,
             At: "2030-02-03T16:03:00Z",
           };
-          return route.fulfill({ json: log.Review });
+          return route.fulfill({ json: entry.Review });
         }
         if (u.pathname === "/api/action") {
           writes.push(r.postDataJSON());
@@ -172,6 +187,28 @@ async function main() {
       await click("无法确认");
       await click("保存核对结果");
       await page.getByText("现场记录 · 无法确认").waitFor();
+      await click("现场记录 · 无法确认");
+      await click("查看更早的操作");
+      await page.getByText("本次请求的设置").click();
+      await page.getByText("08:00 · 每天 · 4 份").waitFor();
+      await click("核对设置结果");
+      assert.equal(await page.getByText("操作后 15 分钟内的动态").count(), 0);
+      await click("已完成");
+      await click("保存核对结果");
+      await page.getByText("现场记录 · 已完成").waitFor();
+      assert.equal(setting.Review.Result, "done");
+      await page.getByText("下发结果未知").waitFor();
+      if (process.env.PANEL_SHOTS)
+        await page.locator(".logList").screenshot({
+          path: path.join(
+            process.env.PANEL_SHOTS,
+            "settingReview" + width + ".png",
+          ),
+        });
+      await click("刷新最新日志");
+      await page.getByText("查看更早的操作").waitFor();
+      assert.equal(await page.getByText("现场记录 · 已完成").count(), 0);
+      await click("现场记录 · 无法确认");
       assert.equal(log.Review.Result, "unclear");
       assert.equal(writes.length, 0);
       assert(

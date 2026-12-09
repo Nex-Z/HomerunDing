@@ -23,7 +23,7 @@ type commandEvidence struct {
 	Pending    bool
 }
 
-func (a *app) reviewTarget(ctx context.Context, b input) (time.Time, error) {
+func (a *app) reviewTarget(ctx context.Context, b input, physicalOnly bool) (time.Time, error) {
 	d, ok := a.lookup(b)
 	invalid := errors.New("找不到可核对的本机操作，请重新打开日志")
 	if !ok || d.Serial == "" || b.Metric != "" {
@@ -31,7 +31,7 @@ func (a *app) reviewTarget(ctx context.Context, b input) (time.Time, error) {
 	}
 	var at time.Time
 	err := a.db.QueryRow(ctx, `select sent_at from ding.commands where request_id::text=$1 and device=$2
- and action in ('feed','clean','fill') and outcome in ('accepted','unknown')`, b.RequestID, d.Serial).Scan(&at)
+ and ((action in ('feed','clean','fill') and outcome in ('accepted','unknown')) or (not $3::boolean and outcome='unknown'))`, b.RequestID, d.Serial, physicalOnly).Scan(&at)
 	if err != nil {
 		return time.Time{}, invalid
 	}
@@ -42,7 +42,7 @@ func (a *app) saveReview(ctx context.Context, b input) (commandReview, error) {
 	if !b.Confirm || b.Version < 0 || b.Version > 1000000 || (b.Value != "done" && b.Value != "failed" && b.Value != "unclear") {
 		return empty, errors.New("请选择现场核对结果")
 	}
-	if _, err := a.reviewTarget(ctx, b); err != nil {
+	if _, err := a.reviewTarget(ctx, b, false); err != nil {
 		return empty, err
 	}
 	next := commandReview{Result: b.Value, Version: b.Version + 1, At: time.Now().UTC()}
@@ -78,7 +78,7 @@ func collectNearby(events []cloud.Event, serial string, start, end time.Time) []
 	return out
 }
 func (a *app) evidence(ctx context.Context, b input) (commandEvidence, error) {
-	start, err := a.reviewTarget(ctx, b)
+	start, err := a.reviewTarget(ctx, b, true)
 	if err != nil {
 		return commandEvidence{}, err
 	}
