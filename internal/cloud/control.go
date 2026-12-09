@@ -90,7 +90,16 @@ func (c *Client) Preflight(ctx context.Context, t string, d Device, action strin
 			return errors.New("幼猫保护已开启或状态未知")
 		}
 	}
+	if setting != "" && (action == "blockSensorOn" || action == "outputSensorOn") {
+		return nil
+	}
 	if action == "feed" {
+		if d.Product == "8" && d.ModelID == "3" {
+			enabled, e := c.prop(ctx, t, d, "BlockSensorSwitch")
+			if e != nil || enabled != true {
+				return errors.New("堵粮感应未开启或状态未知，请先在设备设置中核对")
+			}
+		}
 		jam, e := c.prop(ctx, t, d, "DeviceJamStatus")
 		if e != nil || jam != false {
 			return errors.New("出粮通道堵塞或状态未知，请先检查喂食器")

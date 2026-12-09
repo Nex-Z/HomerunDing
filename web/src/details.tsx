@@ -1,3 +1,4 @@
+import { ToleranceEditor, type WeightPreview } from "./tolerance";
 import { SensorRow, type Sensor } from "./sensors";
 import { IntervalEditor } from "./interval";
 import { CareContext } from "./care";
@@ -39,6 +40,8 @@ const labels: Record<string, string> = {
 };
 const settings: Record<string, string> = {
   lock: "童锁",
+  blockSensor: "堵粮感应",
+  outputSensor: "机器出粮检测",
   night: "夜间模式",
   cleaning: "自动清理",
   sand: "自动补砂",
@@ -59,6 +62,8 @@ export function Actions({
   children,
   showSettings,
   switches,
+  tolerance,
+  weights,
   sensors,
   interval,
   night,
@@ -72,6 +77,8 @@ export function Actions({
   children?: React.ReactNode;
   showSettings?: boolean;
   switches: Record<string, boolean | undefined>;
+  tolerance?: number;
+  weights: WeightPreview;
   sensors?: Sensor[];
   interval?: { time: number; Switch: boolean };
   night?: NightWindow;
@@ -238,6 +245,8 @@ export function Actions({
                           {
                             {
                               lock: "锁定设备上的实体按键",
+                              blockSensor: "食物堆积遮挡出粮口时停止出粮",
+                              outputSensor: "检测到出粮后再计算出粮量",
                               night: "沿用设备当前的夜间时段",
                               cleaning: "猫咪离开后按设备间隔清理",
                               sand: "按余量自动补充猫砂",
@@ -334,6 +343,30 @@ export function Actions({
                   ))}
                 </>
               ) : null}
+              {typeof tolerance === "number" && (
+                <ToleranceEditor
+                  value={tolerance}
+                  pets={weights}
+                  busy={busy}
+                  save={async (edit) => {
+                    B(true);
+                    S("");
+                    try {
+                      await request("action", {
+                        family,
+                        subject,
+                        action: "tolerance",
+                        tolerance: edit,
+                        confirm: true,
+                        requestID: crypto.randomUUID(),
+                      });
+                    } finally {
+                      B(false);
+                      if (logs) void history();
+                    }
+                  }}
+                />
+              )}
               {info}
             </section>
           )}
@@ -441,7 +474,11 @@ export function Actions({
         )}
         <p>
           {setting
-            ? "请确认修改设备设置。"
+            ? action === "blockSensorOff"
+              ? "关闭后，食物堆积时设备可能继续出粮，面板会暂停手动喂食。请先检查出粮口。"
+              : action === "outputSensorOff"
+                ? "关闭后，设备不再按实际出粮检测结果计量，记录可能与实际出粮量不同。"
+                : "请确认修改设备设置。"
             : action === "feed"
               ? "请核对今日喂食量及下一次计划。"
               : "请确认猫咪已离开，设备周围安全。"}

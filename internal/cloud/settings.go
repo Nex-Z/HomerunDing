@@ -16,7 +16,7 @@ func settingName(d Device, action string) string {
 		return map[string]string{"lock": "ChildLock", "sand": "AutomaticSandAddingSwitch", "cleaning": "AutoShovel", "night": "NightMode"}[key]
 	}
 	if d.Product == "8" && d.ModelID == "3" {
-		return map[string]string{"lock": "KeyLockStatus", "night": "NightMode"}[key]
+		return map[string]string{"lock": "KeyLockStatus", "night": "NightMode", "blockSensor": "BlockSensorSwitch", "outputSensor": "OutputSensorSwitch"}[key]
 	}
 	return ""
 }

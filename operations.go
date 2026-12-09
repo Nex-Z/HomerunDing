@@ -11,6 +11,7 @@ import (
 )
 
 type input struct {
+	Tolerance                                                              cloud.ToleranceEdit
 	Clear                                                                  bool
 	Sensor                                                                 cloud.SensorEdit
 	Interval                                                               cloud.IntervalEdit
@@ -112,6 +113,10 @@ func (a *app) checkAction(ctx context.Context, b input) (cloud.Device, error) {
 	if time.Since(a.snapshot.At) > 2*time.Minute || a.problem != "" {
 		return d, errors.New("请先刷新设备状态")
 	}
+	if b.Action == "tolerance" {
+		_, err := b.Tolerance.Label(d)
+		return d, err
+	}
 	if b.Action == "careDone" || b.Action == "careDays" {
 		_, err := b.Care.Validate(d, b.Action)
 		return d, err
@@ -155,6 +160,13 @@ func (a *app) act(ctx context.Context, b input) error {
 			return e
 		}
 	}
+	if b.Action == "tolerance" {
+		label, e = b.Tolerance.Label(d)
+		if e != nil {
+			return e
+		}
+		b.Portions = 0
+	}
 	tag, e := tx.Exec(ctx, reserveCommand, b.RequestID, d.Serial, label, b.Portions)
 	if e != nil || tag.RowsAffected() != 1 || tx.Commit(ctx) != nil {
 		return errors.New("操作未发送，请检查是否重复提交或在一分钟内操作过该设备")
@@ -163,6 +175,8 @@ func (a *app) act(ctx context.Context, b input) error {
 		e = a.c.ChangeCare(ctx, a.token, d, b.Action, b.Care)
 	} else if b.Action == "sensor" {
 		e = a.c.ChangeSensor(ctx, a.token, d, b.Sensor)
+	} else if b.Action == "tolerance" {
+		e = a.c.ChangeTolerance(ctx, a.token, d, b.Tolerance)
 	} else if b.Action == "interval" {
 		e = a.c.ChangeInterval(ctx, a.token, d, b.Interval)
 	} else if b.Action == "nightWindow" {

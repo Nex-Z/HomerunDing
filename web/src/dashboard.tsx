@@ -87,6 +87,9 @@ function DeviceView({
   sections.settings = "设置";
   const switches = {
     lock: s.ChildLock ?? s.KeyLockStatus,
+    ...(d.Product === "8" && d.ModelID === "3"
+      ? { blockSensor: s.BlockSensorSwitch, outputSensor: s.OutputSensorSwitch }
+      : {}),
     night: s.NightMode?.Switch,
     cleaning: s.AutoShovel?.Switch,
     sand: s.AutomaticSandAddingSwitch,
@@ -165,6 +168,15 @@ function DeviceView({
           interval={
             d.Product === "10" && d.ModelID === "18" ? s.AutoShovel : undefined
           }
+          tolerance={
+            d.Product === "10" && d.ModelID === "18"
+              ? s.WeightTolerance
+              : undefined
+          }
+          weights={(f.Pets || []).map((name, i) => ({
+            name,
+            grams: Number(f.Profiles?.[i]?.WeightGrams),
+          }))}
           sensors={s.Sensors}
           night={s.NightWindow}
           quick={!full}

@@ -213,7 +213,19 @@ async function main() {
           await p.locator(".devicePanel>.choices").getByText("设置").click();
           await check(kind + "settings");
           if (kind === "box") {
-            const sensors = p.locator(".sensorLine");
+            await p.locator(".weightLink").click();
+            const weights = p.getByRole("dialog", { name: "体重识别误差" });
+            assert(await weights.getByText("核对范围").isDisabled());
+            const slider = weights.getByRole("slider");
+            const oldWeight = Number(await slider.inputValue());
+            await slider.fill(oldWeight === 500 ? "495" : "500");
+            await check("dialogWeight");
+            await weights.getByText("核对范围").click();
+            await weights.getByText("确认保存").waitFor();
+            await check("dialogWeightReview");
+            await weights.getByText("返回").click();
+            await weights.getByText("取消").click();
+            const sensors = p.locator(".sensorLine:not(.weightLink)");
             assert.equal(await sensors.count(), 3);
             for (const [i, row] of (await sensors.all()).entries()) {
               await row.click();

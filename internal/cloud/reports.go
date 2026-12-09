@@ -15,7 +15,7 @@ func (d Device) IsBox() bool {
 	return d.Product == "10" && (d.ModelID == "36" || d.ModelID == "18") || strings.EqualFold(d.Model, "CS106")
 }
 func (d Device) IsFeeder() bool {
-	return strings.Contains(strings.ToLower(d.Category), "feed") || strings.Contains(d.Name, "喂食") || strings.HasPrefix(strings.ToUpper(d.Serial), "GDA")
+	return d.Product == "8" && d.ModelID == "3" || strings.Contains(strings.ToLower(d.Category), "feed") || strings.Contains(d.Name, "喂食") || strings.HasPrefix(strings.ToUpper(d.Serial), "GDA")
 }
 func (c *Client) live(ctx context.Context, t string, d *Device) error {
 	var status params

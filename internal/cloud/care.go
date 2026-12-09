@@ -23,16 +23,14 @@ func (c *Client) care(ctx context.Context, t string, d *Device) error {
 			return err
 		}
 		d.Settings["LitterType"] = str(litter, "name")
-		var tolerance params
-		err = c.post(ctx, "devicesWeightTolerance/info", t, params{"deviceSerial": d.Serial}, &tolerance)
+		grams, err := c.readTolerance(ctx, t, *d)
 		if errors.Is(err, ErrSession) {
 			return err
 		}
-		if grams, e := strconv.Atoi(str(tolerance, "weight")); err == nil && e == nil && grams >= 0 {
+		if err == nil {
 			d.Settings["WeightTolerance"] = grams
 		}
 	}
-
 	items, err := c.readCare(ctx, t, *d)
 	if errors.Is(err, ErrSession) {
 		return err

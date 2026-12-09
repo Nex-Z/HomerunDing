@@ -51,6 +51,9 @@ func TestJamPreflight(t *testing.T) {
 				if json.Unmarshal([]byte(p["headers"].(string)), &h) != nil || p["method"] != "GET" {
 					t.Error("unexpected request")
 				}
+				if h["propIdentifier"] == "BlockSensorSwitch" {
+					return `{"code":200,"data":{"meta":{"code":200},"data":true}}`
+				}
 				if h["propIdentifier"] == "OutPutSensorStatus" {
 					return `{"code":200,"data":{"meta":{"code":200},"data":"Normal"}}`
 				}

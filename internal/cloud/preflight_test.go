@@ -34,6 +34,9 @@ func TestPhysicalChecksAreReadOnly(t *testing.T) {
 			var h params
 			json.Unmarshal([]byte(p["headers"].(string)), &h)
 			v := "false"
+			if h["propIdentifier"] == "BlockSensorSwitch" {
+				v = "true"
+			}
 			if h["propIdentifier"] == "OutPutSensorStatus" {
 				v = fmt.Sprintf("%q", outlet.Load())
 			}
