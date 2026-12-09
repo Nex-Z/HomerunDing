@@ -4,6 +4,7 @@ import datetime as dt
 import hashlib
 import json
 import os
+import re
 from pathlib import Path
 import secrets
 import subprocess as sp
@@ -71,17 +72,40 @@ def verify(path, binary, data):
         run("docker", "stop", "-t", "3", cid, stdout=sp.DEVNULL)
 
 
+def rotate(root, latest, keep=14):
+    # Only manage our dedicated daily format. Never recurse into unknown content.
+    older = []
+    for folder in root.iterdir():
+        if folder == latest or not re.fullmatch(r"daily-\d{8}T\d{6}Z-[0-9a-f]{6}", folder.name):
+            continue
+        if folder.is_symlink() or not folder.is_dir():
+            continue
+        files = list(folder.iterdir())
+        if {p.name for p in files} != {"homerunding.dump", "homerunding.sha256"}:
+            continue
+        if all(not p.is_symlink() and p.is_file() for p in files):
+            older.append((folder.stat().st_mtime_ns, folder))
+    for _, folder in sorted(older, reverse=True)[keep-1:]:
+        (folder / "homerunding.dump").unlink()
+        (folder / "homerunding.sha256").unlink()
+        folder.rmdir()
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--binary", type=Path, required=True, help="Linux panel executable")
     parser.add_argument("--data", type=Path, default=Path("data"))
     parser.add_argument("--output", type=Path, default=Path("backups"))
+    parser.add_argument("--daily", action="store_true",
+                        help="Keep 14 verified automatic backups under OUTPUT/daily")
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--postgres-container", help="Run pg_dump in this PostgreSQL container")
     mode.add_argument("--verify", type=Path, help="Check an existing trusted dump and its checksum")
     args = parser.parse_args()
     os.umask(0o077)
     if args.verify:
+        if args.daily:
+            parser.error("--daily cannot be used with --verify")
         path = args.verify
         if digest(path) != path.with_suffix(".sha256").read_text().split()[0]:
             raise SystemExit("Checksum mismatch")
@@ -90,8 +114,23 @@ def main():
     args.output.mkdir(parents=True, exist_ok=True)
     if args.output.stat().st_mode & 0o077:
         raise SystemExit("Choose a private output directory (mode 0700)")
+    if args.daily:
+        import fcntl
+        args.output = args.output / "daily"
+        args.output.mkdir(exist_ok=True)
+        if args.output.is_symlink() or args.output.stat().st_mode & 0o077:
+            raise SystemExit("Choose a private daily directory (mode 0700)")
+        with (args.output / ".lock").open("a") as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            rotate(args.output, create(args))
+    else:
+        create(args)
+
+
+def create(args):
     stamp = dt.datetime.now(dt.timezone.utc).strftime("%Y%m%dT%H%M%SZ")
-    dest = args.output / (stamp + "-" + secrets.token_hex(3))
+    prefix = "daily-" if args.daily else ""
+    dest = args.output / (prefix + stamp + "-" + secrets.token_hex(3))
     with tempfile.TemporaryDirectory(dir=args.output) as staging:
         folder = Path(staging) / "verified"
         folder.mkdir()
@@ -102,6 +141,7 @@ def main():
         folder.rename(dest)
     print("Verified database backup:", dest)
     print("Keep a separate secure copy of the configuration and encryption key.")
+    return dest
 
 
 if __name__ == "__main__":

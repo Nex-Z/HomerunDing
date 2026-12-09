@@ -173,6 +173,18 @@ python3 deploy/backup.py --binary "$BIN" --postgres-container postgresql
 
 **数据库备份含私人记录，未整体加密。** 单独安全保管 data 目录中的配置、密钥和证书。丢失 server.json 中的 Key 会导致已保存会话和通知配置无法解密。请将备份和配置分别加密并异机保存。脚本按需运行，不自动清理历史备份。
 
+### 每日自动备份（可选）
+
+在 Linux 上加 `--daily`，脚本会在 `backups/daily/` 单独保留最近 14 份自动备份。新备份恢复验证成功后才轮换，手动备份不参与。并发运行会拒绝第二个任务。每天都会临时启动一个隔离数据库，请预留内存。
+
+先按上面的步骤成功运行一次手动备份，确保 backups 目录存在。用有 Docker 权限的服务账号执行 `crontab -e`，按实际路径和容器名追加下面一行。示例每天按主机时间 03:17 运行，从可信且兼容 shell 的 .env 中读取当前版本。
+
+```cron
+17 3 * * * cd /srv/services/homerunding && umask 077 && . ./.env && python3 deploy/backup.py --daily --binary "releases/$RELEASE/homerunding" --postgres-container postgresql >backups/last-run.log 2>&1
+```
+
+用 `crontab -l` 确认任务，次日检查 `backups/last-run.log` 的修改时间和验证结果。目录时间使用 UTC。关机错过的任务不会补跑。移除该行即可停止定时任务。仍需单独异机保存密钥、配置和数据库备份。
+
 ### 恢复到新主机
 
 1. 校验备份。在新的 PostgreSQL 实例上创建空库 homerunding 和登录角色 homerunding_app，通过 psql 的 `\password homerunding_app` 设置密码。

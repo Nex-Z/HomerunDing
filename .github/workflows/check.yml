@@ -40,6 +40,7 @@ jobs:
             CGO_ENABLED=0 GOOS=linux GOARCH="$arch" go build -trimpath -ldflags="-s -w" -o "bin/homerunding-linux-$arch" .
           done
           python3 -m py_compile deploy/backup.py tools/setup_db.py tools/android_profile.py
+          python3 deploy/test_backup.py
           python3 deploy/package.py
           (cd bin && sha256sum -c SHA256SUMS)
       - name: Smoke test the documented binary installation
