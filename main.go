@@ -262,8 +262,30 @@ func (a *app) api(w http.ResponseWriter, r *http.Request) {
 				fail(400, e.Error())
 			}
 			return
+		case "/api/litter-options":
+			d, ok := a.lookup(b)
+			if !ok || b.Metric != "" {
+				fail(400, "请重新选择设备")
+				return
+			}
+			options, e := a.c.LitterOptions(ctx, a.token, d)
+			if e != nil {
+				fail(400, e.Error())
+				return
+			}
+			// Existing open tabs expect only the preset names.
+			if b.Action == "catalog" {
+				json.NewEncoder(w).Encode(options)
+			} else {
+				json.NewEncoder(w).Encode(options.Names)
+			}
+			return
 		case "/api/check-action":
-			if _, e := a.checkAction(ctx, b); e != nil {
+			d, e := a.checkAction(ctx, b)
+			if e == nil && b.Action == "litter" {
+				e = a.c.CheckLitter(ctx, a.token, d, b.Litter)
+			}
+			if e != nil {
 				fail(409, e.Error())
 				return
 			}

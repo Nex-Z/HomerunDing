@@ -1,3 +1,4 @@
+import { LitterEditor } from "./litter";
 import { ToleranceEditor, type WeightPreview } from "./tolerance";
 import { SensorRow, type Sensor } from "./sensors";
 import { IntervalEditor } from "./interval";
@@ -63,6 +64,7 @@ export function Actions({
   showSettings,
   switches,
   tolerance,
+  litter,
   weights,
   sensors,
   interval,
@@ -78,6 +80,7 @@ export function Actions({
   showSettings?: boolean;
   switches: Record<string, boolean | undefined>;
   tolerance?: number;
+  litter?: string;
   weights: WeightPreview;
   sensors?: Sensor[];
   interval?: { time: number; Switch: boolean };
@@ -343,6 +346,36 @@ export function Actions({
                   ))}
                 </>
               ) : null}
+              {litter && (
+                <LitterEditor
+                  value={litter}
+                  busy={busy}
+                  load={() =>
+                    request("litter-options", {
+                      family,
+                      subject,
+                      action: "catalog",
+                    })
+                  }
+                  submit={async (Name, Previous, save, Custom) => {
+                    B(true);
+                    S("");
+                    try {
+                      await request(save ? "action" : "check-action", {
+                        family,
+                        subject,
+                        action: "litter",
+                        litter: { Name, Previous, Custom },
+                        confirm: save,
+                        requestID: crypto.randomUUID(),
+                      });
+                    } finally {
+                      B(false);
+                      if (save && logs) void history();
+                    }
+                  }}
+                />
+              )}
               {typeof tolerance === "number" && (
                 <ToleranceEditor
                   value={tolerance}

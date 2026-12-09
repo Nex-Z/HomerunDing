@@ -17,12 +17,14 @@ func (c *Client) care(ctx context.Context, t string, d *Device) error {
 		return nil
 	}
 	if d.IsBox() {
-		var litter params
-		err := c.post(ctx, "devices/catLitterInfo", t, params{"deviceSerial": d.Serial}, &litter)
+		litter, err := c.readLitter(ctx, t, *d)
 		if errors.Is(err, ErrSession) {
 			return err
 		}
-		d.Settings["LitterType"] = str(litter, "name")
+		d.Settings["LitterType"] = litter
+		if err != nil {
+			d.Warnings = append(d.Warnings, "猫砂种类暂不可用")
+		}
 		grams, err := c.readTolerance(ctx, t, *d)
 		if errors.Is(err, ErrSession) {
 			return err

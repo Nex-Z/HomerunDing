@@ -165,6 +165,9 @@ function DeviceView({
           actions={d.Available}
           name={d.Name}
           switches={switches}
+          litter={
+            d.Product === "10" && d.ModelID === "18" ? s.LitterType : undefined
+          }
           interval={
             d.Product === "10" && d.ModelID === "18" ? s.AutoShovel : undefined
           }
@@ -333,11 +336,19 @@ function DeviceView({
                       粮桶余量<b>{s.LackFood ? "不足" : "充足"}</b>
                     </div>
                   )}
-                  {s.LitterType && (
-                    <div className="detailLine">
-                      当前猫砂<b>{s.LitterType}</b>
-                    </div>
-                  )}
+                  {s.LitterType &&
+                    (d.Product === "10" && d.ModelID === "18" ? (
+                      <button
+                        className="sensorLine"
+                        onClick={() => T("settings")}
+                      >
+                        当前猫砂<span>{s.LitterType} · 去设置</span>
+                      </button>
+                    ) : (
+                      <div className="detailLine">
+                        当前猫砂<b>{s.LitterType}</b>
+                      </div>
+                    ))}
                   {s.Desiccant && (
                     <div className="detailLine">
                       干燥剂

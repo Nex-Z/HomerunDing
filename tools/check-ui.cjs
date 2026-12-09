@@ -20,6 +20,7 @@ async function main() {
           r.method() === "GET" ||
           path === "/api/commands" ||
           path === "/api/check-action" ||
+          path === "/api/litter-options" ||
           path === "/api/report" ||
           (path === "/api/bark" && r.postDataJSON()?.action === "read")
         )
@@ -225,7 +226,30 @@ async function main() {
             await check("dialogWeightReview");
             await weights.getByText("返回").click();
             await weights.getByText("取消").click();
-            const sensors = p.locator(".sensorLine:not(.weightLink)");
+            await p.locator(".litterLink").click();
+            const litter = p.getByRole("dialog", { name: "猫砂种类" });
+            const options = litter.locator(".litterChoices button");
+            await options.first().waitFor();
+            assert((await options.count()) >= 2);
+            await check("dialogLitter");
+            await litter.getByRole("button", { name: /其他猫砂/ }).click();
+            const custom = litter.getByPlaceholder("填写实际使用的猫砂名称");
+            await custom.fill("");
+            assert(await litter.getByText("核对选择").isDisabled());
+            await custom.fill("自定义混合砂");
+            await check("dialogLitterCustom");
+            await litter.getByText("核对选择").click();
+            await litter.getByText("确认保存").waitFor();
+            await litter.getByText("返回").click();
+            await litter.locator('[aria-pressed="false"]').first().click();
+            await litter.getByText("核对选择").click();
+            await litter.getByText("确认保存").waitFor();
+            await check("dialogLitterReview");
+            await litter.getByText("返回").click();
+            await litter.getByText("取消").click();
+            const sensors = p.locator(
+              ".sensorLine:not(.weightLink):not(.litterLink)",
+            );
             assert.equal(await sensors.count(), 3);
             for (const [i, row] of (await sensors.all()).entries()) {
               await row.click();

@@ -1452,3 +1452,79 @@
 .weightPreview p {
   margin: 12px 0 0;
 }
+
+.litterEditor .dialogHead {
+  background: #f8eadb;
+  color: #673b23;
+  overflow-wrap: anywhere;
+}
+.litterChoices {
+  display: grid;
+  gap: 7px;
+  margin: 16px 0 10px;
+}
+.litterChoices button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  text-align: left;
+  min-height: 48px;
+  padding: 10px 15px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--paper);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.litterChoices button[aria-pressed="true"] {
+  background: #fff0df;
+  color: #813214;
+  border-color: #b4552a;
+}
+.litterChoices svg {
+  margin-left: auto;
+}
+.litterChoices small {
+  font-weight: 500;
+  color: inherit;
+}
+.litterEditor p {
+  font-size: 14px;
+  line-height: 1.6;
+  margin: 12px 0;
+}
+.litterEditor .nightReview,
+.litterLink span {
+  overflow-wrap: anywhere;
+}
+@media (hover: hover) {
+  .litterChoices button:enabled:hover {
+    border-color: #b4552a;
+  }
+}
+.customLitter {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  gap: 6px;
+  font-weight: 600;
+  margin: 16px 0;
+}
+.customLitter input {
+  grid-column: 1/-1;
+  min-width: 0;
+  width: 100%;
+  font-size: 16px;
+  font-weight: 400;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--paper);
+}
+.customLitter small {
+  color: var(--muted);
+  font-weight: 400;
+}
+.litterEditor .filters {
+  margin-top: 16px;
+}
