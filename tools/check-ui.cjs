@@ -25,6 +25,7 @@ async function main() {
           path === "/api/check-action" ||
           path === "/api/litter-options" ||
           path === "/api/report" ||
+          path === "/api/report-cache" ||
           (path === "/api/bark" && r.postDataJSON()?.action === "read")
         )
           return route.continue();

@@ -227,9 +227,6 @@ func (a *app) api(w http.ResponseWriter, r *http.Request) {
 		w.Write(data)
 		return
 	}
-	a.mu.Lock()
-	defer a.mu.Unlock()
-	defer a.publish()
 	if r.URL.Path != "/api/state" || r.Method != "GET" {
 		if r.Method != "POST" || r.Header.Get("Content-Type") != "application/json" {
 			fail(405, "请求方式错误")
@@ -241,6 +238,21 @@ func (a *app) api(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		ctx := r.Context()
+		if r.URL.Path == "/api/report-cache" || (r.URL.Path == "/api/report" && b.Metric == "history") {
+			result, e := a.localReport(ctx, b)
+			if e != nil {
+				fail(400, e.Error())
+				return
+			}
+			json.NewEncoder(w).Encode(result)
+			return
+		}
+		a.mu.Lock()
+		defer a.mu.Unlock()
+		defer a.publish()
+		if ctx.Err() != nil && r.URL.Path == "/api/report" {
+			return
+		}
 		switch r.URL.Path {
 		case "/api/bark":
 			if a.token == "" {

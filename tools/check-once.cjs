@@ -76,10 +76,36 @@ async function main() {
         Review: { Result: "", Version: 0 },
       };
       page.on("pageerror", (e) => errors.push(e.message));
-      await page.route("**/*", (route) => {
+      let release;
+      const slow = new Promise((resolve) => {
+        release = resolve;
+      });
+      let offline = true;
+      await page.route("**/*", async (route) => {
         const r = route.request(),
           u = new URL(r.url());
         if (u.origin !== "https://panel.invalid") return route.abort();
+        if (
+          u.pathname === "/api/report-cache" ||
+          u.pathname === "/api/report"
+        ) {
+          const local = u.pathname.endsWith("-cache");
+          if (!local && offline) {
+            await slow;
+            return route.abort("connectionreset");
+          }
+          return route.fulfill({
+            json: {
+              At: state.snapshot.At,
+              Rows: [
+                {
+                  Time: "2030-02-03 08:00:00",
+                  Title: local ? "已存活动" : "最新活动",
+                },
+              ],
+            },
+          });
+        }
         if (u.pathname === "/api/commands")
           return route.fulfill({ json: [log] });
         if (u.pathname === "/api/command-evidence")
@@ -129,6 +155,15 @@ async function main() {
       await page.goto("https://panel.invalid/#device/demo");
       const click = (name) =>
         page.getByRole("button", { name, exact: true }).click();
+      await page.getByText("已存活动").waitFor();
+      await page.getByText(/正在同步，先显示/).waitFor();
+      release();
+      await page.getByText(/刷新失败，保留/).waitFor();
+      assert(await page.getByText("已存活动").isVisible());
+      offline = false;
+      await click("刷新记录");
+      await page.getByText("最新活动").waitFor();
+      assert.equal(await page.getByText("已存活动").count(), 0);
       await click("出粮口遮挡");
       await click("操作日志");
       await click("查看设备动态并核对");

@@ -398,30 +398,53 @@ function useReport(
   period: string,
   rev: number,
 ) {
-  const key = JSON.stringify([
-    target.family,
-    target.subject,
-    metric,
-    period,
-    rev,
-  ]);
-  const [state, S] = useState<{ key?: string; data?: Report; error?: string }>(
-    {},
-  );
+  const key = JSON.stringify([target.family, target.subject, metric, period]);
+  type State = {
+    key?: string;
+    data?: Report;
+    error?: string;
+    pending?: boolean;
+  };
+  const [state, S] = useState<State>({});
   useEffect(() => {
     if (!metric) return;
-    let active = true;
-    S({});
-    request<Report>("report", { ...target, metric, period })
+    const controller = new AbortController(),
+      signal = controller.signal;
+    const query = {
+      family: target.family,
+      subject: target.subject,
+      metric,
+      period,
+    };
+    let fresh = false;
+    S((old) => ({
+      key,
+      data: old.key === key ? old.data : undefined,
+      pending: true,
+    }));
+    if (metric !== "history") {
+      request<Report | null>("report-cache", query, signal)
+        .then((data) => {
+          if (signal.aborted || fresh || !data) return;
+          S((old) => (old.key !== key || old.data ? old : { ...old, data }));
+        })
+        .catch(() => {}); // Optional preview. The main request reports failures.
+    }
+    request<Report>("report", query, signal)
       .then((data) => {
-        if (active) S({ key, data });
+        if (signal.aborted) return;
+        fresh = true;
+        S({ key, data });
       })
       .catch((e) => {
-        if (active) S({ key, error: e.message });
+        if (!signal.aborted)
+          S((old) => ({
+            key,
+            data: old.key === key ? old.data : undefined,
+            error: e.message,
+          }));
       });
-    return () => {
-      active = false;
-    };
+    return () => controller.abort();
   }, [target.family, target.subject, metric, period, rev]);
   return state.key === key ? state : ({} as typeof state);
 }
@@ -458,7 +481,11 @@ export function Reports({
     timeline ? date : period,
     rev,
   );
-  const { data, error } = reuse ? (metric === "weight" ? wt : wc) : other;
+  const { data, error, pending } = reuse
+    ? metric === "weight"
+      ? wt
+      : wc
+    : other;
   const weight = wt.data?.Rows?.find((r) => r.Label === today()),
     visits = wc.data?.Rows?.find((r) => r.Label === today());
   const items: Record<string, string> = pet
@@ -485,19 +512,39 @@ export function Reports({
           <div className="dailyPair">
             <div>
               <Scale />
-              平均体重<b>{weight?.Value ? weight.Value + " kg" : "暂无称重"}</b>
+              平均体重
+              <b>
+                {weight?.Value
+                  ? weight.Value + " kg"
+                  : !wt.data
+                    ? wt.error
+                      ? "读取失败"
+                      : "读取中…"
+                    : "暂无称重"}
+              </b>
             </div>
             <div>
               <Clock3 />
               如厕
               <b>
-                {visits?.Value == null ? "暂无记录" : visits.Value + " 次"}
+                {visits?.Value == null
+                  ? !wc.data
+                    ? wc.error
+                      ? "读取失败"
+                      : "读取中…"
+                    : "暂无记录"
+                  : visits.Value + " 次"}
                 {!!visits?.Value && visits.Seconds != null
                   ? " · 平均 " + Math.round(visits.Seconds) + " 秒"
                   : ""}
               </b>
             </div>
           </div>
+          {(wt.pending || wc.pending) && (
+            <p className="caption" role="status">
+              正在更新今日数据
+            </p>
+          )}
           {(wt.error || wc.error || wt.data?.Warning || wc.data?.Warning) && (
             <p className="warn">部分今日数据未更新，请刷新后查看。</p>
           )}
@@ -523,7 +570,7 @@ export function Reports({
           set={P}
         />
       )}
-      {error ? (
+      {error && !data ? (
         <p role="alert" className="warn">
           {error}
         </p>
@@ -533,7 +580,25 @@ export function Reports({
         </p>
       ) : (
         <>
-          {data.Warning && <p className="warn">{data.Warning}</p>}
+          {(pending || error || data.Warning) && (
+            <p role="status" className={pending ? "caption" : "warn"}>
+              {pending
+                ? metric === "history"
+                  ? "正在更新本地记录"
+                  : "正在同步，先显示已保存的记录"
+                : error
+                  ? "刷新失败，保留上次记录"
+                  : data.Warning}{" "}
+              ·{" "}
+              {new Date(data.At).toLocaleString("zh-CN", {
+                month: "numeric",
+                day: "numeric",
+                hour: "2-digit",
+                minute: "2-digit",
+                timeZone: "Asia/Shanghai",
+              })}
+            </p>
+          )}
           {!data.Rows?.length ? (
             <Empty>{timeline ? "这一天还没有记录" : "这段时间暂无数据"}</Empty>
           ) : box && metric === "events" ? (
@@ -568,7 +633,10 @@ export function Reports({
                   ? "霍曼按宠物统计。同一次如厕可能关联多只宠物，请勿相加作为全家总数。"
                   : "霍曼云端统计"}{" "}
             ·{" "}
-            {new Date(data.At).toLocaleTimeString("zh-CN", {
+            {new Date(data.At).toLocaleString("zh-CN", {
+              month: "numeric",
+              day: "numeric",
+              timeZone: "Asia/Shanghai",
               hour: "2-digit",
               minute: "2-digit",
             })}{" "}

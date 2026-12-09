@@ -28,10 +28,16 @@ type input struct {
 }
 
 func (a *app) lookup(b input) (cloud.Device, bool) {
-	if a.token == "" || a.snapshot == nil || b.Subject == "" {
+	if a.token == "" {
 		return cloud.Device{}, false
 	}
-	for _, f := range a.snapshot.Families {
+	return lookupSnapshot(a.snapshot, b)
+}
+func lookupSnapshot(snapshot *cloud.Snapshot, b input) (cloud.Device, bool) {
+	if snapshot == nil || b.Subject == "" {
+		return cloud.Device{}, false
+	}
+	for _, f := range snapshot.Families {
 		if f.ID != b.Family {
 			continue
 		}
@@ -83,7 +89,8 @@ func (a *app) report(ctx context.Context, b input) (report, error) {
 	}
 	var r report
 	if err != nil {
-		e := a.db.QueryRow(ctx, "select fetched_at,payload from ding.reports where family=$1 and subject=$2 and metric=$3 and period=$4", b.Family, b.Subject, b.Metric, b.Period).Scan(&r.At, &r.Rows)
+		cached, e := a.savedReport(ctx, b)
+		r = cached
 		if e != nil {
 			return report{}, err
 		}
@@ -299,4 +306,10 @@ func mergeEvents(current, previous []cloud.Event) []cloud.Event {
 	}
 	sort.SliceStable(out, func(i, j int) bool { return out[i].Time > out[j].Time })
 	return out
+}
+
+func (a *app) savedReport(ctx context.Context, b input) (report, error) {
+	var r report
+	err := a.db.QueryRow(ctx, "select fetched_at,payload from ding.reports where family=$1 and subject=$2 and metric=$3 and period=$4", b.Family, b.Subject, b.Metric, b.Period).Scan(&r.At, &r.Rows)
+	return r, err
 }

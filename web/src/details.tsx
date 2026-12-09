@@ -19,12 +19,17 @@ import {
 import { useState, useRef } from "react";
 import { Button } from "./components/ui/button";
 import { NightEditor, type NightWindow } from "./night";
-export async function request<T>(path: string, body?: unknown): Promise<T> {
+export async function request<T>(
+  path: string,
+  body?: unknown,
+  signal?: AbortSignal,
+): Promise<T> {
   const uncertain =
     "未收到有效回执，操作结果未知。请先查看操作日志并核对设备，勿重复提交";
   let res: Response, data;
   try {
     res = await fetch("/api/" + path, {
+      signal,
       method: body ? "POST" : "GET",
       redirect: path === "action" ? "error" : "follow",
       headers: { "X-HomerunDing": "1", "Content-Type": "application/json" },

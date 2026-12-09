@@ -123,6 +123,8 @@ const state = {
         let req = r.request(),
           u = new URL(req.url());
         if (u.origin !== "https://example.invalid") return r.abort();
+        if (u.pathname === "/api/report-cache")
+          return r.fulfill({ body: "null", contentType: "application/json" });
         if (u.pathname === "/api/report") {
           let { metric } = req.postDataJSON();
           return r.fulfill({
