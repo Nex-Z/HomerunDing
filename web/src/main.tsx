@@ -2,9 +2,9 @@ import "./style.css";
 import { Dashboard } from "./dashboard";
 import type { Settings } from "./metrics";
 import { request as fetchAPI } from "./details";
-import { ArrowRight, ShieldCheck } from "lucide-react";
+import { ArrowRight, ShieldCheck, Eye, EyeOff, RefreshCw } from "lucide-react";
 import { Button } from "./components/ui/button";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 const request = (path: string, body?: unknown) => fetchAPI<State>(path, body);
 export type Device = {
@@ -47,7 +47,14 @@ export type State = {
   nextSMS: string;
   snapshot: null | { At: string; Families: Family[] };
 };
+function mainlandPhone(raw: string) {
+  const compact = raw.normalize("NFKC").replace(/[\s()–-]/g, "");
+  return compact.replace(/^(?:[+]86|0086|86(?=1[0-9]{10}$))/, "");
+}
 function App() {
+  const sending = useRef(false);
+  const [visible, show] = useState(false);
+  const [frameKey, reloadFrame] = useState(0);
   const [s, set] = useState<State>(),
     [phone, P] = useState(""),
     [value, V] = useState(""),
@@ -99,6 +106,30 @@ function App() {
   }, []);
   const [challenge, challengeSet] = useState<Record<string, string>>();
   useEffect(() => {
+    if (!s?.connected) return;
+    P("");
+    V("");
+    show(false);
+    challengeSet(undefined);
+    N("");
+    E("");
+  }, [s?.connected]);
+  useEffect(() => {
+    if (challenge)
+      document
+        .querySelector(".loginChallenge")
+        ?.scrollIntoView({ block: "nearest", behavior: "instant" });
+  }, [challenge, frameKey]);
+  useEffect(() => {
+    if (!challenge) return;
+    const expiry = setTimeout(() => {
+      challengeSet(undefined);
+      N("");
+      E("图形验证已过期，请重新获取验证码。");
+    }, 300000);
+    return () => clearTimeout(expiry);
+  }, [challenge]);
+  useEffect(() => {
     const listener = (e: MessageEvent) => {
       const frame = document.querySelector<HTMLIFrameElement>("#challenge");
       if (
@@ -116,7 +147,8 @@ function App() {
     return () => window.removeEventListener("message", listener);
   }, [challenge, phone, busy]);
   async function run(path: string, proof = "") {
-    if (busy) return;
+    if (sending.current) return;
+    sending.current = true;
     B(path);
     E("");
     N("");
@@ -130,6 +162,7 @@ function App() {
             : {},
       );
       if ("challenge" in data) {
+        reloadFrame((k) => k + 1);
         challengeSet(data.challenge as Record<string, string>);
         N("请完成图形验证后接收短信。");
         return;
@@ -143,6 +176,7 @@ function App() {
       challengeSet(undefined);
       E(e instanceof Error ? e.message : "操作失败");
     } finally {
+      sending.current = false;
       B("");
     }
   }
@@ -181,7 +215,7 @@ function App() {
         <small>中国大陆</small>
       </header>
       <main>
-        {warning && (
+        {!s && warning && (
           <p role="alert" className="warn">
             {warning}
           </p>
@@ -208,6 +242,7 @@ function App() {
                     disabled={!!busy}
                     onClick={() => {
                       challengeSet(undefined);
+                      show(false);
                       M(m);
                       V("");
                       E("");
@@ -227,12 +262,17 @@ function App() {
                   inputMode="tel"
                   required
                   pattern="1[0-9]{10}"
-                  maxLength={11}
+                  readOnly={!!busy}
+                  title="请输入 11 位大陆手机号"
                   value={phone}
                   placeholder="请输入手机号"
                   onChange={(e) => {
                     challengeSet(undefined);
-                    P(e.target.value);
+                    P(mainlandPhone(e.target.value));
+                    if (mode === "sms") V("");
+                    show(false);
+                    E("");
+                    N("");
                   }}
                 />
               </div>
@@ -243,7 +283,8 @@ function App() {
                 <input
                   id="secret"
                   key={mode}
-                  type={mode === "sms" ? "text" : "password"}
+                  readOnly={!!busy}
+                  type={mode === "sms" || visible ? "text" : "password"}
                   inputMode={mode === "sms" ? "numeric" : "text"}
                   autoComplete={
                     mode === "sms" ? "one-time-code" : "current-password"
@@ -253,8 +294,25 @@ function App() {
                   placeholder={
                     mode === "sms" ? "请输入短信验证码" : "请输入登录密码"
                   }
-                  onChange={(e) => V(e.target.value)}
+                  onChange={(e) => {
+                    V(
+                      mode === "sms"
+                        ? e.target.value.normalize("NFKC").replace(/\s/g, "")
+                        : e.target.value,
+                    );
+                    E("");
+                  }}
                 />
+                {mode === "password" && (
+                  <button
+                    className="revealSecret"
+                    aria-label={visible ? "隐藏密码" : "显示密码"}
+                    type="button"
+                    onClick={() => show(!visible)}
+                  >
+                    {visible ? <EyeOff size={19} /> : <Eye size={19} />}
+                  </button>
+                )}
                 {mode === "sms" && (
                   <Button
                     variant="ghost"
@@ -266,15 +324,31 @@ function App() {
                   </Button>
                 )}
               </div>
+              {warning && (
+                <p role="alert" className="loginWarning">
+                  {warning}
+                </p>
+              )}
               <p role="status">{note}</p>
               {challenge && (
-                <iframe
-                  id="challenge"
-                  title="霍曼短信安全验证"
-                  sandbox="allow-scripts"
-                  className="w-full h-80"
-                  src={"/challenge.html#" + new URLSearchParams(challenge)}
-                />
+                <div className="loginChallenge">
+                  <button
+                    type="button"
+                    disabled={!!busy}
+                    onClick={() => reloadFrame((k) => k + 1)}
+                  >
+                    <RefreshCw size={16} />
+                    重新加载图形验证
+                  </button>
+                  <iframe
+                    key={frameKey}
+                    id="challenge"
+                    title="霍曼短信安全验证"
+                    sandbox="allow-scripts"
+                    className="w-full h-80"
+                    src={"/challenge.html#" + new URLSearchParams(challenge)}
+                  />
+                </div>
               )}
               <Button className="w-full h-12" disabled={!!busy}>
                 {busy ? "正在请求…" : "登录并同步"}

@@ -109,6 +109,9 @@ func (c *Client) post(ctx context.Context, path, token string, p params, out any
 		if !codePattern.MatchString(code) {
 			code = "未知"
 		}
+		if strings.HasPrefix(path, "login/") || strings.HasPrefix(path, "verificationCode/") {
+			return fmt.Errorf("%s（霍曼业务码 %s）", authHint(path, result.Msg), code)
+		}
 		hint := "请检查登录信息或验证要求"
 		for _, word := range []string{"签名", "密码", "验证码", "频繁", "过期", "地区", "手机号", "锁定", "账号", "参数", "版本", "设备", "时间戳", "未注册"} {
 			if strings.Contains(result.Msg, word) {

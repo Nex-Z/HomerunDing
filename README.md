@@ -133,6 +133,8 @@ python tools/android_profile.py /path/to/homerun.apk .local/android.json
 - 提取器目前仅接受 `com.homerun.petsmart` 3.6.14（393），SHA-256 为 `55786a828edcbe27c7d267b2c7b17d025909ca2e40131cdc8be2a73aa91d5d7c`。商店版本可能已变化。其他版本需重新核对协议。
 - 本机试用可运行 `"$PANEL_BIN" -config .local`，打开 http://127.0.0.1:8787/ 登录。切换到常驻部署前先停止试用进程。
 
+首次打开面板时可粘贴带 +86、空格或短横线的手机号。短信验证码保留开头的 0。若图形验证没有加载，点击「重新加载图形验证」即可重载组件，不会再次请求短信。验证过期后需重新获取。使用密码登录时，请填写霍曼账号密码，输入框旁可临时显示密码。
+
 ### 3. 在 NAS 上用 Docker Compose 常驻
 
 示例使用 Linux 主机网络，保留客户端源地址。将示例 IP 替换为 NAS 的固定局域网 IPv4。用有 Docker 权限且能写入服务目录的普通用户执行。
@@ -233,6 +235,6 @@ docker compose restart app
 
 ## 开发与验证
 
-先构建前端，再运行 `go test ./...` 和 `go vet ./...`。已配对家庭可用 Playwright 和 Chrome 执行 `node tools/check-ui.cjs`，通过 PANEL_URL 指定地址。该检查依赖两类设备和称重记录，拦截设备写请求。截图仅供本地排查。另可运行 `node tools/check-once.cjs`，在编译后的页面中隔离检查单次计划的暂停、删除和写入失败，不连接真实设备。
+先构建前端，再运行 `go test ./...` 和 `go vet ./...`。已配对家庭可用 Playwright 和 Chrome 执行 `node tools/check-ui.cjs`，通过 PANEL_URL 指定地址。该检查依赖两类设备和称重记录，拦截设备写请求。截图仅供本地排查。运行 `node tools/check-login.cjs` 可在隔离页面检查手机号、图形验证交互和密码输入，不发送短信或请求真实账号。另可运行 `node tools/check-once.cjs`，在编译后的页面中隔离检查单次计划的暂停、删除和写入失败，不连接真实设备。
 
 感谢 [homeassistant-homerunpet-basic](https://github.com/Splat1035/homeassistant-homerunpet-basic) 提供协议研究参考。霍曼及相关商标归各自权利人所有。

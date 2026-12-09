@@ -27,6 +27,8 @@ jobs:
           go-version-file: go.mod
       - run: npm --prefix web ci
       - run: npm --prefix web run build
+      - name: Check isolated SMS, challenge and password forms
+        run: node tools/check-login.cjs
       - name: Check plan dialogs and stale updates in Chrome without a live account
         run: node tools/check-once.cjs
       - run: go test ./...

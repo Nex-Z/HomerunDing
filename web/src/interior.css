@@ -1817,3 +1817,36 @@
   border-top: 1px solid var(--line);
   padding: 6px 0 10px;
 }
+
+.login .revealSecret,
+.loginChallenge button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  gap: 8px;
+}
+.login .revealSecret {
+  width: 44px;
+  margin-right: -10px;
+}
+.loginChallenge button {
+  color: #913919;
+  font-size: 14px;
+}
+.loginChallenge iframe {
+  display: block;
+  border: 0;
+}
+.login .loginWarning {
+  color: #853510;
+  background: #fff2e7;
+  border-radius: 12px;
+  padding: 12px 14px;
+  margin: 0 0 14px;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+.login .input input {
+  font-size: 16px;
+}
