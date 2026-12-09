@@ -11,20 +11,20 @@ import (
 )
 
 type input struct {
-	Version                                                                int
-	Once                                                                   cloud.OnceEdit
-	Litter                                                                 cloud.LitterEdit
-	Tolerance                                                              cloud.ToleranceEdit
-	Clear                                                                  bool
-	Sensor                                                                 cloud.SensorEdit
-	Interval                                                               cloud.IntervalEdit
-	Care                                                                   cloud.CareEdit
-	Night                                                                  cloud.NightEdit
-	Base, Meals                                                            []cloud.Meal
-	Rules                                                                  rules
-	Phone, Mode, Value, Family, Subject, Metric, Period, Action, RequestID string
-	Portions                                                               int
-	Confirm                                                                bool
+	Version                                                                       int
+	Once                                                                          cloud.OnceEdit
+	Litter                                                                        cloud.LitterEdit
+	Tolerance                                                                     cloud.ToleranceEdit
+	Clear                                                                         bool
+	Sensor                                                                        cloud.SensorEdit
+	Interval                                                                      cloud.IntervalEdit
+	Care                                                                          cloud.CareEdit
+	Night                                                                         cloud.NightEdit
+	Base, Meals                                                                   []cloud.Meal
+	Rules                                                                         rules
+	Email, Phone, Mode, Value, Family, Subject, Metric, Period, Action, RequestID string
+	Portions                                                                      int
+	Confirm                                                                       bool
 }
 
 func (a *app) lookup(b input) (cloud.Device, bool) {

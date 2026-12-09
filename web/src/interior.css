@@ -1850,3 +1850,12 @@
 .login .input input {
   font-size: 16px;
 }
+
+.login .tabs {
+  justify-content: space-between;
+  gap: 6px;
+}
+.login .tabs button {
+  min-height: 44px;
+  font-size: 15px;
+}

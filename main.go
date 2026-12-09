@@ -354,12 +354,16 @@ func (a *app) api(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 		case "/api/login":
-			log.Printf("cloud login requested password_mode=%t", b.Mode == "password")
+			log.Printf("cloud login requested password_mode=%t", b.Mode == "password" || b.Mode == "email")
 			if a.token != "" {
 				fail(409, "请先退出当前账号")
 				return
 			}
-			token, e := a.c.Login(ctx, b.Phone, b.Mode, b.Value)
+			account := b.Phone
+			if b.Mode == "email" {
+				account = b.Email
+			}
+			token, e := a.c.Login(ctx, account, b.Mode, b.Value)
 			if e != nil {
 				fail(400, e.Error())
 				return

@@ -94,7 +94,7 @@ async function main() {
       await click("登录并同步");
       await page.getByRole("alert").waitFor();
       assert.equal(login[0].value, "012345");
-      await click("账号密码");
+      await click("手机密码");
       assert.equal(await secret.inputValue(), "");
       await secret.fill(" fixture pass ");
       await click("显示密码");
@@ -104,7 +104,18 @@ async function main() {
       await click("登录并同步");
       await page.getByRole("alert").waitFor();
       assert.equal(login[1].value, " fixture pass ");
-      assert.equal(login.length, 2);
+      await click("邮箱密码");
+      await page.locator("#email").fill("demo+cat@example.org");
+      assert.equal(await secret.inputValue(), "");
+      await secret.fill("fixture pass");
+      await click("登录并同步");
+      await page.getByRole("alert").waitFor();
+      assert.deepEqual(login[2], {
+        email: "demo+cat@example.org",
+        mode: "email",
+        value: "fixture pass",
+      });
+      assert.equal(login.length, 3);
       assert.equal(
         await page.evaluate(
           () => document.documentElement.scrollWidth <= innerWidth,

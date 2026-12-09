@@ -132,19 +132,41 @@ func (c *Client) post(ctx context.Context, path, token string, p params, out any
 	return nil
 }
 
+var emailRE = regexp.MustCompile(`^[^@[:space:][:cntrl:]]+@[^@[:space:][:cntrl:]]+$`)
 var phoneRE = regexp.MustCompile("^1[0-9]{10}$")
 
-func (c *Client) Login(ctx context.Context, phone, mode, value string) (string, error) {
-	if !phoneRE.MatchString(phone) || value == "" {
-		return "", errors.New("请填写手机号和登录凭据")
-	}
-	p := params{"phone": phone, "areaCode": "+86", "countryCode": "CN", "region": "Asia", "langType": "zh_CN", "appId": c.p.AppID, "model": "HomerunDing", "deviceId": c.id}
+func (c *Client) Login(ctx context.Context, account, mode, value string) (string, error) {
+	p := params{"countryCode": "CN", "region": "Asia", "langType": "zh_CN", "appId": c.p.AppID, "model": "HomerunDing", "deviceId": c.id}
 	path := "login/phoneCode"
+	if mode == "email" {
+		account = strings.TrimSpace(account)
+		if len(account) > 254 || !emailRE.MatchString(account) {
+			return "", errors.New("请输入霍曼账号绑定的邮箱")
+		}
+		p["email"] = account
+	} else {
+		if !phoneRE.MatchString(account) {
+			return "", errors.New("请输入大陆手机号")
+		}
+		p["phone"] = account
+		p["areaCode"] = "+86"
+	}
 	switch mode {
 	case "sms":
+		if value == "" {
+			return "", errors.New("请输入短信验证码")
+		}
 		p["smsCode"] = value
-	case "password":
+	case "password", "email":
 		path = "login/phonePassword"
+		if mode == "email" {
+			path = "login/emailPassword"
+		}
+		// Android LoginByPwdActivity uses Java String.trim before MD5Pwd.
+		value = strings.TrimFunc(value, func(r rune) bool { return r <= 0x20 })
+		if value == "" {
+			return "", errors.New("请输入霍曼密码")
+		}
 		p["password"] = fmt.Sprintf("%x", md5.Sum([]byte(c.p.Key+value+c.p.Salt)))[7:27]
 	default:
 		return "", errors.New("未知登录方式")

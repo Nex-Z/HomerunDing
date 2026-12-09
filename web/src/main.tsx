@@ -57,6 +57,7 @@ function App() {
   const [frameKey, reloadFrame] = useState(0);
   const [s, set] = useState<State>(),
     [phone, P] = useState(""),
+    [email, setEmail] = useState(""),
     [value, V] = useState(""),
     [mode, M] = useState("sms"),
     [busy, B] = useState(""),
@@ -108,6 +109,7 @@ function App() {
   useEffect(() => {
     if (!s?.connected) return;
     P("");
+    setEmail("");
     V("");
     show(false);
     challengeSet(undefined);
@@ -156,7 +158,9 @@ function App() {
       const data = await request(
         path,
         path === "login"
-          ? { phone, mode, value }
+          ? mode === "email"
+            ? { email, mode, value }
+            : { phone, mode, value }
           : path === "sms"
             ? { phone, value: proof }
             : {},
@@ -232,9 +236,13 @@ function App() {
               }}
             >
               <h1>连接霍曼家庭</h1>
-              <p>使用霍曼宠物 App 的大陆手机号登录。</p>
+              <p>
+                {mode === "email"
+                  ? "仅连接国内服务区。邮箱登录尚待实机验证。"
+                  : "使用霍曼宠物 App 的大陆手机号登录。"}
+              </p>
               <div className="tabs">
-                {["sms", "password"].map((m) => (
+                {["sms", "password", "email"].map((m) => (
                   <button
                     type="button"
                     key={m}
@@ -249,33 +257,63 @@ function App() {
                       N("");
                     }}
                   >
-                    {m === "sms" ? "短信验证码" : "账号密码"}
+                    {m === "sms"
+                      ? "短信验证码"
+                      : m === "email"
+                        ? "邮箱密码"
+                        : "手机密码"}
                   </button>
                 ))}
               </div>
-              <label htmlFor="phone">手机号</label>
-              <div className="input">
-                <span>+86</span>
-                <input
-                  id="phone"
-                  autoComplete="username"
-                  inputMode="tel"
-                  required
-                  pattern="1[0-9]{10}"
-                  readOnly={!!busy}
-                  title="请输入 11 位大陆手机号"
-                  value={phone}
-                  placeholder="请输入手机号"
-                  onChange={(e) => {
-                    challengeSet(undefined);
-                    P(mainlandPhone(e.target.value));
-                    if (mode === "sms") V("");
-                    show(false);
-                    E("");
-                    N("");
-                  }}
-                />
-              </div>
+              {mode === "email" ? (
+                <>
+                  <label htmlFor="email">邮箱</label>
+                  <div className="input">
+                    <input
+                      id="email"
+                      type="email"
+                      autoComplete="username"
+                      autoCapitalize="none"
+                      spellCheck={false}
+                      required
+                      readOnly={!!busy}
+                      value={email}
+                      placeholder="请输入绑定的邮箱"
+                      onChange={(e) => {
+                        setEmail(e.target.value);
+                        show(false);
+                        E("");
+                      }}
+                    />
+                  </div>
+                </>
+              ) : (
+                <>
+                  <label htmlFor="phone">手机号</label>
+                  <div className="input">
+                    <span>+86</span>
+                    <input
+                      id="phone"
+                      autoComplete="username"
+                      inputMode="tel"
+                      required
+                      pattern="1[0-9]{10}"
+                      readOnly={!!busy}
+                      title="请输入 11 位大陆手机号"
+                      value={phone}
+                      placeholder="请输入手机号"
+                      onChange={(e) => {
+                        challengeSet(undefined);
+                        P(mainlandPhone(e.target.value));
+                        if (mode === "sms") V("");
+                        show(false);
+                        E("");
+                        N("");
+                      }}
+                    />
+                  </div>
+                </>
+              )}
               <label htmlFor="secret">
                 {mode === "sms" ? "验证码" : "霍曼密码"}
               </label>
@@ -303,7 +341,7 @@ function App() {
                     E("");
                   }}
                 />
-                {mode === "password" && (
+                {mode !== "sms" && (
                   <button
                     className="revealSecret"
                     aria-label={visible ? "隐藏密码" : "显示密码"}

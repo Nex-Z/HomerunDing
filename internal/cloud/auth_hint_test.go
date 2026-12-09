@@ -23,3 +23,24 @@ func TestLoginHintsDoNotEchoVendorText(t *testing.T) {
 		}
 	}
 }
+
+func TestDomesticEmailPassword(t *testing.T) {
+	calls := 0
+	c := fixture(t, func(path string, p params) string {
+		calls++
+		if path != "/login/emailPassword" || p["email"] != "Demo+cat@example.org" || p["password"] != "f4f338ec62ccdadcdc07" || p["phone"] != nil || p["areaCode"] != nil || p["countryCode"] != "CN" || p["region"] != "Asia" {
+			t.Error("incorrect domestic email envelope")
+		}
+		return `{"code":200,"data":{"token":"fixture-session"}}`
+	})
+	ctx := context.Background()
+	for _, v := range []struct{ email, password string }{{"invalid", "pass"}, {"a@@b", "pass"}, {"a b@example.org", "pass"}, {"a@example.org", " \t "}} {
+		if _, err := c.Login(ctx, v.email, "email", v.password); err == nil {
+			t.Fatal("invalid email login accepted")
+		}
+	}
+	token, err := c.Login(ctx, " Demo+cat@example.org ", "email", " \tpass\r\n")
+	if err != nil || token != "fixture-session" || calls != 1 {
+		t.Fatal("email login failed", err)
+	}
+}
