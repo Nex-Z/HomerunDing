@@ -51,6 +51,7 @@ func (c *Client) live(ctx context.Context, t string, d *Device) error {
 }
 
 type Event struct {
+	FeedIssue       bool `json:",omitempty"`
 	Serial, UUID    string
 	ID, Time, Title string
 	Pets            []string
@@ -77,7 +78,13 @@ func (c *Client) timeline(ctx context.Context, t, path string, p params, date st
 	for _, r := range rows {
 		body, _ := r["body"].(map[string]any)
 		data, _ := body["data"].(map[string]any)
-		ev := Event{Serial: str(r, "deviceSerial"), UUID: str(body, "eventUUID"), ID: str(r, "id"), Time: str(r, "time"), Title: eventTitle(str(body, "title"), data)}
+		ev := Event{Serial: str(r, "deviceSerial"), UUID: str(body, "eventUUID"), ID: str(r, "id"), Time: str(r, "time")}
+		key := str(body, "title")
+		if key == "petFeeder_text_successfullyProducedXPortionsOfGrainTimer" {
+			ev.Title, ev.FeedIssue = parseFeed(str(data, "x"))
+		} else {
+			ev.Title = eventTitle(key, data)
+		}
 		if ev.Title == "" {
 			ev.Title = str(r, "general")
 		}

@@ -114,33 +114,31 @@ func eventTitle(key string, data params) string {
 		return "按键清理成功"
 	case "catLitterBox_text_autoAddLitterNotifyReset":
 		return "补砂已终止"
-	case "petFeeder_text_successfullyProducedXPortionsOfGrainTimer":
-		return feedResult(str(data, "x"))
 	}
 	return key
 }
 
 // The domestic app reports either a completed portion count or delivered-planned.
 // Multiple attempts may belong to one meal, so never sum these as a daily total.
-func feedResult(raw string) string {
+func parseFeed(raw string) (string, bool) {
 	left, right, partial := strings.Cut(raw, "-")
 	done, err := strconv.Atoi(left)
 	const unknown = "计划出粮 · 结果待核对"
 	if err != nil || done < 0 {
-		return unknown
+		return unknown, false
 	}
 	if !partial {
 		if done == 0 {
-			return unknown
+			return unknown, false
 		}
-		return fmt.Sprintf("计划出粮成功 · %d 份", done)
+		return fmt.Sprintf("计划出粮成功 · %d 份", done), false
 	}
 	total, err := strconv.Atoi(right)
 	if err != nil || total <= done {
-		return unknown
+		return unknown, false
 	}
 	if done == 0 {
-		return fmt.Sprintf("计划出粮失败 · %d 份未出", total)
+		return fmt.Sprintf("计划出粮失败 · %d 份未出", total), true
 	}
-	return fmt.Sprintf("部分出粮 · 已出 %d 份，剩余 %d 份未出", done, total-done)
+	return fmt.Sprintf("部分出粮 · 已出 %d 份，剩余 %d 份未出", done, total-done), true
 }

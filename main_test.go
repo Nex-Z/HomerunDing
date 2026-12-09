@@ -52,6 +52,7 @@ func TestStoreRollback(t *testing.T) {
 		t.Fatal(e)
 	}
 	defer tx.Rollback(ctx)
+	testFeedArchive(t, ctx, tx)
 	s := cloud.Snapshot{At: time.Now(), Families: []cloud.Family{{ID: "integration-test", Devices: []cloud.Device{{Plan: json.RawMessage(`[]`)}}}}}
 	for i := 0; i < 2; i++ {
 		if _, e = tx.Exec(ctx, saveSnapshot, s.At, s.Families, s); e != nil {

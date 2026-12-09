@@ -55,7 +55,7 @@ func TestDeviceRead(t *testing.T) {
 }
 func TestFeedResult(t *testing.T) {
 	for raw, want := range map[string]string{"5": "计划出粮成功 · 5 份", "0-6": "计划出粮失败 · 6 份未出", "2-5": "部分出粮 · 已出 2 份，剩余 3 份未出", "8-1": "计划出粮 · 结果待核对", "": "计划出粮 · 结果待核对"} {
-		if got := feedResult(raw); got != want {
+		if got, issue := parseFeed(raw); got != want || issue != (raw == "0-6" || raw == "2-5") {
 			t.Errorf("%q: %s", raw, got)
 		}
 	}

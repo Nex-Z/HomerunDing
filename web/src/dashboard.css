@@ -900,3 +900,50 @@ body {
     flex: 1;
   }
 }
+
+.bark .ruleGroup {
+  margin: 24px 0;
+  padding: 0;
+}
+.bark .ruleGroup h3 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 16px;
+  margin-bottom: 4px;
+}
+.bark .ruleGroup h3 svg {
+  width: 19px;
+  height: 19px;
+  color: #99502a;
+}
+.bark .ruleGroup .rule {
+  align-items: center;
+  gap: 16px;
+  padding: 12px 0;
+}
+.bark .ruleGroup .rule input {
+  flex: 0 0 44px;
+}
+.bark .ruleGroup small {
+  display: block;
+  margin-top: 4px;
+  color: var(--muted);
+  line-height: 1.65;
+  font-size: 13px;
+  font-weight: 400;
+}
+.bark .summaryHour {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-block: 10px;
+}
+.bark .summaryHour select {
+  width: auto;
+  min-height: 44px;
+  padding: 6px 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: white;
+}

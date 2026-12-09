@@ -184,6 +184,13 @@ async function main() {
           );
         }
         if (link.includes("settings")) {
+          const issue = p.getByLabel("部分出粮或出粮失败");
+          const initial = await issue.isChecked();
+          await issue.click();
+          await p.getByRole("button", { name: "刷新记录" }).click();
+          await p.getByText("已刷新推送记录，保留当前编辑。").waitFor();
+          assert.equal(await issue.isChecked(), !initial);
+          await issue.click();
           for (const title of ["退出霍曼账号", "清除配置"]) {
             const btn = p.getByRole("button", { name: title, exact: true });
             if (await btn.isEnabled()) {

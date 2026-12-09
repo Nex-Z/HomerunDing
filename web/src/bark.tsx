@@ -1,6 +1,6 @@
 import { Confirm } from "./confirm";
 import { useEffect, useState } from "react";
-import { Bell } from "lucide-react";
+import { Bell, ShieldAlert, PawPrint, Clock3 } from "lucide-react";
 import { Button } from "./components/ui/button";
 import { request } from "./details";
 const options = {
@@ -9,9 +9,16 @@ const options = {
   Offline: "设备离线",
   Recovery: "异常解除和恢复在线",
   Feeding: "今日出粮份数变化",
+  FeedIssues: "部分出粮或出粮失败",
   Toilet: "今日如厕次数变化",
   Summary: "每日家庭摘要",
 };
+const groups = [
+  ["通知开关", Bell, ["Enabled"]],
+  ["设备提醒", ShieldAlert, ["Alerts", "Offline", "Recovery", "FeedIssues"]],
+  ["宠物动态", PawPrint, ["Feeding", "Toilet"]],
+  ["定时汇总", Clock3, ["Summary"]],
+] as const;
 type Config = {
   Configured: boolean;
   Server: string;
@@ -31,20 +38,23 @@ export function Bark({ initial = false }: { initial?: boolean }) {
     B(true);
     N("");
     try {
-      C(
-        await request<Config>("bark", {
-          action,
-          value: action === "save" ? key : "",
-          rules: cfg?.Rules,
-        }),
+      const result = await request<Config>("bark", {
+        action: action === "refresh" ? "read" : action,
+        value: action === "save" ? key : "",
+        rules: cfg?.Rules,
+      });
+      const preserve = action === "refresh" || action === "test";
+      C((current) =>
+        preserve && current ? { ...result, Rules: current.Rules } : result,
       );
-      K("");
+      if (!preserve) K("");
       N(
         (
           {
             save: "已保存。下一次同步会记录当前状态，之后只推送变化。",
             test: "Bark 已受理测试通知。",
             clear: "已清除通知配置。",
+            refresh: "已刷新推送记录，保留当前编辑。",
           } as Record<string, string>
         )[action] || "",
       );
@@ -95,45 +105,73 @@ export function Bark({ initial = false }: { initial?: boolean }) {
                       : "粘贴 Bark App 的推送链接"
                   }
                   value={key}
+                  disabled={busy}
                   onChange={(e) => K(e.target.value)}
                 />
               </div>
-              <h3>推送规则</h3>
-              {(Object.keys(options) as (keyof typeof options)[]).map((k) => (
-                <label className="rule" key={k}>
-                  <input
-                    type="checkbox"
-                    checked={cfg.Rules[k]}
-                    onChange={(e) =>
-                      C({
-                        ...cfg,
-                        Rules: { ...cfg.Rules, [k]: e.target.checked },
-                      })
-                    }
-                  />
-                  {options[k]}
-                </label>
+              {groups.map(([title, Icon, keys]) => (
+                <section className="ruleGroup" key={title}>
+                  <h3>
+                    <Icon aria-hidden="true" />
+                    {title}
+                  </h3>
+                  {keys.map((k) => (
+                    <label className="rule" key={k}>
+                      <input
+                        type="checkbox"
+                        disabled={busy}
+                        aria-label={options[k]}
+                        checked={cfg.Rules[k]}
+                        onChange={(e) =>
+                          C({
+                            ...cfg,
+                            Rules: { ...cfg.Rules, [k]: e.target.checked },
+                          })
+                        }
+                      />
+                      <span>
+                        {options[k]}
+                        {k === "FeedIssues" && (
+                          <small>
+                            按设备记录提醒。同一餐可能有多次尝试，短时间内的异常会合并。同步可能延迟几分钟。
+                          </small>
+                        )}
+                        {k === "Enabled" && (
+                          <small>
+                            {cfg.Rules.Enabled
+                              ? "保存后按下方规则推送"
+                              : "自动推送关闭时，仍可编辑规则和发送测试"}
+                          </small>
+                        )}
+                      </span>
+                    </label>
+                  ))}
+                  {title === "定时汇总" && cfg.Rules.Summary && (
+                    <label className="summaryHour">
+                      北京时间{" "}
+                      <select
+                        disabled={busy}
+                        value={cfg.Rules.Hour}
+                        onChange={(e) =>
+                          C({
+                            ...cfg,
+                            Rules: {
+                              ...cfg.Rules,
+                              Hour: Number(e.target.value),
+                            },
+                          })
+                        }
+                      >
+                        {Array.from({ length: 24 }, (_, i) => (
+                          <option key={i} value={i}>
+                            {i}:00
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                  )}
+                </section>
               ))}
-              {cfg.Rules.Summary && (
-                <label>
-                  北京时间{" "}
-                  <select
-                    value={cfg.Rules.Hour}
-                    onChange={(e) =>
-                      C({
-                        ...cfg,
-                        Rules: { ...cfg.Rules, Hour: Number(e.target.value) },
-                      })
-                    }
-                  >
-                    {Array.from({ length: 24 }, (_, i) => (
-                      <option key={i} value={i}>
-                        {i}:00
-                      </option>
-                    ))}
-                  </select>
-                </label>
-              )}
               <div className="filters">
                 <Button disabled={busy} onClick={() => run("save")}>
                   保存设置
@@ -148,7 +186,7 @@ export function Bark({ initial = false }: { initial?: boolean }) {
                 <Button
                   variant="ghost"
                   disabled={busy}
-                  onClick={() => run("read")}
+                  onClick={() => run("refresh")}
                 >
                   刷新记录
                 </Button>

@@ -19,6 +19,7 @@ import (
 )
 
 type rules struct {
+	FeedIssues                                                   bool
 	Enabled, Alerts, Offline, Recovery, Feeding, Toilet, Summary bool
 	Hour                                                         int
 }
@@ -29,13 +30,14 @@ type barkView struct {
 	History    []string
 }
 type barkState struct {
-	Observed time.Time
-	Server   string
-	Rules    rules
-	Key      string
-	Previous map[string]string
-	LastDay  string
-	History  []string
+	FeedCheckpoint feedCheckpoint
+	Observed       time.Time
+	Server         string
+	Rules          rules
+	Key            string
+	Previous       map[string]string
+	LastDay        string
+	History        []string
 }
 
 func barkBase() string {
@@ -156,9 +158,9 @@ func (a *app) barkAPI(ctx context.Context, in input, w http.ResponseWriter) erro
 		if in.Rules.Hour < 0 || in.Rules.Hour > 23 {
 			return errors.New("摘要时间无效")
 		}
+		b.configureFeed(in.Rules, time.Now(), in.Value != "")
 		b.Rules = in.Rules
 		b.Previous = nil
-		b.LastDay = ""
 	case "test":
 		if b.Key == "" {
 			return errors.New("请先保存 Key")
@@ -304,11 +306,19 @@ func (a *app) notify() {
 	}
 	before := b.Previous
 	last := b.LastDay
-	if messages := b.changes(a.snapshot, time.Now()); len(messages) > 0 {
+	now := time.Now()
+	priorFeed := b.FeedCheckpoint
+	issues, err := b.feedMessages(ctx, tx, a.snapshot, now)
+	if err != nil {
+		a.problem = "出粮提醒记录读取失败"
+		return
+	}
+	if messages := append(issues, b.changes(a.snapshot, now)...); len(messages) > 0 {
 		body := strings.Join(messages, "\n")
 		if e = push(ctx, b.base(), b.Key, "HomerunDing · 家庭动态", body); e != nil {
 			b.Previous = before
 			b.LastDay = last
+			b.FeedCheckpoint = priorFeed
 			b.record(e.Error())
 		} else {
 			b.record(body)
