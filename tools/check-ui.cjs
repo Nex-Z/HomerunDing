@@ -128,6 +128,27 @@ async function main() {
         await p.locator("nav a").first().click();
         await p.locator(link).first().click();
         await p.waitForSelector(ready);
+        async function checkOnce(clean) {
+          const list = p.locator(".singlePlans");
+          if (!(await list.evaluate((el) => el.open)))
+            await list.locator("summary").click();
+          await list.locator(".addOnce").click();
+          const editor = p.locator(".onceEditor[open]");
+          assert(await editor.getByText("核对安排").isDisabled());
+          await editor.locator("input[type=time]").fill("14:17");
+          if (!clean) await editor.getByLabel("增加一份").click();
+          const name = clean ? "onceClean" : "onceFeed";
+          await check(name);
+          await editor.getByText("核对安排").click();
+          await editor
+            .locator("[role=alert]")
+            .or(editor.getByText("确认保存"))
+            .waitFor();
+          await check(name + "Review");
+          if (await editor.getByText("返回").count())
+            await editor.getByText("返回").click();
+          await editor.getByText("取消").click();
+        }
         const click = (label) =>
           p.getByRole("button", { name: label, exact: true }).click();
         if (link.includes(".more")) {
@@ -159,6 +180,7 @@ async function main() {
             if (!(await single.evaluate((el) => el.open)))
               await single.locator("summary").click();
             await check("cleanPlan");
+            await checkOnce(true);
             const create = p.getByRole("button", { name: "创建计划" });
             if (await create.count()) {
               await create.click();
@@ -313,6 +335,7 @@ async function main() {
         if (link === ".feeder .more") {
           await click("喂食计划");
           await check("meals");
+          await checkOnce(false);
           await p.locator(".meals:not(.singlePlans) summary").click();
           await check("collapsed");
           await p.locator(".meals:not(.singlePlans) summary").click();

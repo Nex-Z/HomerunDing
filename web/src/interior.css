@@ -1551,3 +1551,79 @@
 .chart .trendDay:hover {
   box-shadow: inset 0 0 0 1px currentColor;
 }
+
+.onceRow {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  text-align: left;
+  padding: 13px 15px;
+  background: var(--paper);
+  border-radius: 16px;
+  margin: 10px 0;
+}
+.onceRow span {
+  flex: 1;
+  display: grid;
+  gap: 2px;
+}
+.onceRow small,
+.onceEditor p {
+  font-size: 14px;
+  color: var(--muted);
+}
+.onceRow strong {
+  font-size: 14px;
+  color: var(--ink);
+}
+.onceRow svg {
+  width: 19px;
+  color: var(--ink);
+}
+.singlePlans .addOnce {
+  width: 100%;
+  min-height: 46px;
+}
+.onceEditor .onceFields {
+  margin: 18px 0;
+}
+.onceFields label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-height: 48px;
+  font-weight: 600;
+}
+.onceFields input[type="time"] {
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  min-width: 0;
+  max-width: 65%;
+  min-height: 46px;
+  padding: 7px 11px;
+  font-size: 18px;
+}
+.onceFields input[type="checkbox"] {
+  width: 24px;
+  height: 24px;
+  accent-color: var(--ink);
+}
+.onceFields .stepper {
+  padding: 8px 12px;
+  border-radius: 16px;
+  background: var(--paper);
+}
+.onceEditor p {
+  margin: 14px 0;
+  line-height: 1.65;
+}
+.onceEditor .deleteOnce,
+.onceEditor [role="alert"] {
+  color: #a32f24;
+}
+.onceEditor .filters {
+  margin-top: 16px;
+}

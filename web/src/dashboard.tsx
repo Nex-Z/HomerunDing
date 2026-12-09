@@ -1,6 +1,7 @@
 import { CareRow } from "./care";
 import { Confirm } from "./confirm";
-import { Schedule, OneTimePlans } from "./meals";
+import { Schedule } from "./meals";
+import { OneTimePlans } from "./once";
 import { useState, useEffect } from "react";
 import {
   House,
@@ -321,7 +322,14 @@ function DeviceView({
                     </Empty>
                   )}
                   {(box || (d.Product === "8" && d.ModelID === "3")) && (
-                    <OneTimePlans value={s.OneTime} clean={!!box} />
+                    <OneTimePlans
+                      key={d.Serial}
+                      family={f.ID}
+                      subject={d.Serial}
+                      editable={!!d.PlanEditable}
+                      value={s.OneTime}
+                      clean={!!box}
+                    />
                   )}
                 </div>
               )}

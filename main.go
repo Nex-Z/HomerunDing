@@ -282,6 +282,9 @@ func (a *app) api(w http.ResponseWriter, r *http.Request) {
 			return
 		case "/api/check-action":
 			d, e := a.checkAction(ctx, b)
+			if e == nil && b.Action == "once" {
+				e = a.c.CheckOnce(ctx, a.token, d, b.Once)
+			}
 			if e == nil && b.Action == "litter" {
 				e = a.c.CheckLitter(ctx, a.token, d, b.Litter)
 			}

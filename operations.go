@@ -11,6 +11,7 @@ import (
 )
 
 type input struct {
+	Once                                                                   cloud.OnceEdit
 	Litter                                                                 cloud.LitterEdit
 	Tolerance                                                              cloud.ToleranceEdit
 	Clear                                                                  bool
@@ -114,6 +115,10 @@ func (a *app) checkAction(ctx context.Context, b input) (cloud.Device, error) {
 	if time.Since(a.snapshot.At) > 2*time.Minute || a.problem != "" {
 		return d, errors.New("请先刷新设备状态")
 	}
+	if b.Action == "once" {
+		_, err := b.Once.Label(d)
+		return d, err
+	}
 	if b.Action == "litter" {
 		_, err := b.Litter.Label(d)
 		return d, err
@@ -151,6 +156,13 @@ func (a *app) act(ctx context.Context, b input) error {
 		return errors.New("设备锁不可用")
 	}
 	label := b.Action
+	if b.Action == "once" {
+		label, e = b.Once.Label(d)
+		if e != nil {
+			return e
+		}
+		b.Portions = 0
+	}
 	if b.Action == "litter" {
 		label, e = b.Litter.Label(d)
 		if e != nil {
@@ -185,6 +197,8 @@ func (a *app) act(ctx context.Context, b input) error {
 	}
 	if care {
 		e = a.c.ChangeCare(ctx, a.token, d, b.Action, b.Care)
+	} else if b.Action == "once" {
+		e = a.c.ChangeOnce(ctx, a.token, d, b.Once)
 	} else if b.Action == "litter" {
 		e = a.c.ChangeLitter(ctx, a.token, d, b.Litter)
 	} else if b.Action == "sensor" {

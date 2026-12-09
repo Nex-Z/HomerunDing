@@ -10,6 +10,7 @@ import (
 
 // Cloud jobs are separate from the recurring array stored on the device.
 type OneTime struct {
+	ID         string
 	Date, Time string
 	Enabled    bool
 	Portions   int
@@ -33,6 +34,15 @@ func parseOneTime(x params, feed bool) (OneTime, bool) {
 		return job, false
 	}
 	job.Time = body.Date
+	if id, err := strconv.ParseInt(str(x, "id"), 10, 64); err == nil && id > 0 && strconv.FormatInt(id, 10) == str(x, "id") {
+		job.ID = strconv.FormatInt(id, 10)
+	}
+	// Do not replace a body with fields this client cannot preserve.
+	var fields map[string]json.RawMessage
+	_ = json.Unmarshal([]byte(str(x, "body")), &fields)
+	if fields["date"] == nil || (!feed && len(fields) != 1) || (feed && (len(fields) != 2 || fields["num"] == nil)) {
+		job.ID = ""
+	}
 	switch str(x, "enable") {
 	case "1":
 		job.Enabled = true
@@ -60,16 +70,23 @@ func parseOneTime(x params, feed bool) (OneTime, bool) {
 	return job, true
 }
 
-func (c *Client) oneTime(ctx context.Context, t string, d Device) (OneTimeList, error) {
-	var out OneTimeList
+func onceTarget(d Device) (params, error) {
 	attr, domain := "MealPlan", "global"
 	if domesticCS106(d) {
 		attr, domain = "ShovelPlan", "customDomain"
 	} else if d.Product != "8" || d.ModelID != "3" {
-		return out, errors.New("不支持此型号的单次计划")
+		return nil, errors.New("不支持此型号的单次计划")
+	}
+	return params{"deviceSerial": d.Serial, "attribute": attr, "domainId": domain}, nil
+}
+func (c *Client) oneTime(ctx context.Context, t string, d Device) (OneTimeList, error) {
+	var out OneTimeList
+	target, err := onceTarget(d)
+	if err != nil {
+		return out, err
 	}
 	var r struct{ List []params }
-	if err := c.post(ctx, "devices/controlCustom", t, params{"deviceSerial": d.Serial, "attribute": attr, "domainId": domain}, &r); err != nil {
+	if err := c.post(ctx, "devices/controlCustom", t, target, &r); err != nil {
 		return out, err
 	}
 	if r.List == nil {
@@ -77,7 +94,12 @@ func (c *Client) oneTime(ctx context.Context, t string, d Device) (OneTimeList, 
 	}
 	out.Rows = []OneTime{}
 	for _, x := range r.List {
-		job, ok := parseOneTime(x, attr == "MealPlan")
+		job, ok := parseOneTime(x, target["attribute"] == "MealPlan")
+		for _, key := range []string{"deviceSerial", "attribute", "domainId"} {
+			if _, present := x[key]; present && str(x, key) != str(target, key) {
+				ok = false
+			}
+		}
 		if !ok {
 			out.Unrecognized++
 			continue

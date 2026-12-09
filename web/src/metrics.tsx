@@ -1,6 +1,12 @@
 export type Settings = {
   OneTime?: {
-    Rows: { Date: string; Time: string; Enabled: boolean; Portions: number }[];
+    Rows: {
+      ID: string;
+      Date: string;
+      Time: string;
+      Enabled: boolean;
+      Portions: number;
+    }[];
     Unrecognized: number;
   };
   Sensors?: import("./sensors").Sensor[];
