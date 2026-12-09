@@ -11,13 +11,18 @@ const options = {
   Recovery: "异常解除和恢复在线",
   Feeding: "今日出粮份数变化",
   FeedIssues: "部分出粮或出粮失败",
+  Outlet: "出粮口持续遮挡",
   Toilet: "今日如厕次数变化",
   Care: "清洗与擦拭提醒",
   Summary: "每日家庭摘要",
 };
 const groups = [
   ["通知开关", Bell, ["Enabled", "SessionExpired"]],
-  ["设备提醒", ShieldAlert, ["Alerts", "Offline", "Recovery", "FeedIssues"]],
+  [
+    "设备提醒",
+    ShieldAlert,
+    ["Alerts", "Offline", "Recovery", "FeedIssues", "Outlet"],
+  ],
   ["宠物动态", PawPrint, ["Feeding", "Toilet"]],
   ["日常维护", Wrench, ["Care"]],
   ["定时汇总", Clock3, ["Summary"]],
@@ -141,6 +146,13 @@ export function Bark({ initial = false }: { initial?: boolean }) {
                         {k === "Care" && (
                           <small>
                             从提前提醒日到到期日，在选定时段提醒一次。已逾期的项目不补发，登记维护后重新计时。
+                          </small>
+                        )}
+                        {k === "Outlet" && (
+                          <small>
+                            Real 喂食器连续上报遮挡满 10
+                            分钟后提醒一次。两次同步相隔超过 5
+                            分钟会重新计时。开启恢复提醒后，传感器恢复正常也会通知。
                           </small>
                         )}
                         {k === "FeedIssues" && (

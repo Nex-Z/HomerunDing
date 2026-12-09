@@ -408,6 +408,9 @@ async function main() {
             }
           }
           const expiry = p.getByLabel("霍曼登录失效");
+          const outlet = p.getByLabel("出粮口持续遮挡");
+          await outlet.click();
+          await outlet.click();
           await expiry.click();
           await expiry.click();
           const careRule = p.getByLabel("清洗与擦拭提醒");

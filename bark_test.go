@@ -94,3 +94,47 @@ func TestBarkPartialRead(t *testing.T) {
 	check(2, d)
 	check(0, d)
 }
+
+func TestOutletWatch(t *testing.T) {
+	b := barkState{Rules: rules{Outlet: true, Recovery: true}}
+	s := &cloud.Snapshot{Families: []cloud.Family{{ID: "home", Devices: []cloud.Device{{Serial: "f", Product: "8", ModelID: "3", Name: "feeder"}}}}}
+	start := time.Now()
+	check := func(min int, status string, value any, want int) {
+		t.Helper()
+		d := &s.Families[0].Devices[0]
+		d.Status = status
+		d.Settings = map[string]any{"OutPutSensorStatus": value}
+		s.At = start.Add(time.Duration(min) * time.Minute)
+		if got := b.outletMessages(s); len(got) != want {
+			t.Fatalf("minute %d: %v", min, got)
+		}
+	}
+	check(0, "1", "Block", 0)
+	check(4, "1", "Block", 0)
+	check(5, "1", nil, 0)
+	check(6, "1", "Block", 0)
+	check(15, "1", "Block", 0)
+	check(20, "1", "Block", 0)
+	prior := b.Outlets
+	check(25, "1", "Block", 1)
+	b.retryOutlets(prior)
+	check(26, "1", "Block", 1)
+	raw, _ := json.Marshal(b)
+	b = barkState{}
+	if json.Unmarshal(raw, &b) != nil {
+		t.Fatal("restart")
+	}
+	check(27, "0", "Normal", 0)
+	check(28, "1", nil, 0)
+	check(29, "1", "Block", 0)
+	prior = b.Outlets
+	check(30, "1", "Normal", 1)
+	b.retryOutlets(prior)
+	check(31, "1", "Normal", 1)
+	check(32, "1", "Normal", 0)
+	b.Rules.Outlet = false
+	check(32, "1", "Block", 0)
+	if b.Outlets != nil {
+		t.Fatal("disabled watch retained")
+	}
+}

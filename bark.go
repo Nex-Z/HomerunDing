@@ -19,6 +19,7 @@ import (
 )
 
 type rules struct {
+	Outlet                                                       bool
 	SessionExpired                                               bool
 	Care                                                         bool
 	CareDays, CareHour                                           int
@@ -33,6 +34,7 @@ type barkView struct {
 	History    []string
 }
 type barkState struct {
+	Outlets        map[string]outletWatch
 	Expiry         expiryNotice
 	CareSent       map[string]string
 	FeedCheckpoint feedCheckpoint
@@ -171,6 +173,9 @@ func (a *app) barkAPI(ctx context.Context, in input, w http.ResponseWriter) erro
 			in.Rules.CareHour = 9
 		}
 		b.configureFeed(in.Rules, time.Now(), in.Value != "")
+		if !in.Rules.Enabled || !in.Rules.Outlet || !b.Rules.Outlet || in.Value != "" {
+			b.Outlets = nil
+		}
 		b.Rules = in.Rules
 		b.Previous = nil
 	case "test":
@@ -321,12 +326,14 @@ func (a *app) notify() {
 	now := time.Now()
 	priorCare := b.CareSent
 	priorFeed := b.FeedCheckpoint
+	priorOutlets := b.Outlets
 	issues, err := b.feedMessages(ctx, tx, a.snapshot, now)
 	if err != nil {
 		a.problem = "出粮提醒记录读取失败"
 		return
 	}
 	issues = append(issues, b.careMessages(a.snapshot, now)...)
+	issues = append(issues, b.outletMessages(a.snapshot)...)
 	if messages := append(issues, b.changes(a.snapshot, now)...); len(messages) > 0 {
 		body := strings.Join(messages, "\n")
 		if e = push(ctx, b.base(), b.Key, "HomerunDing · 家庭动态", body); e != nil {
@@ -334,6 +341,7 @@ func (a *app) notify() {
 			b.LastDay = last
 			b.CareSent = priorCare
 			b.FeedCheckpoint = priorFeed
+			b.retryOutlets(priorOutlets)
 			b.record(e.Error())
 		} else {
 			b.record(body)

@@ -37,7 +37,17 @@ const tabs = [
   ["activity", "记录", History],
   ["settings", "设置", Settings2],
 ] as const;
-const alerts = (d: Device) => [...(d.Alerts || []), ...(d.Warnings || [])];
+const blockedOutlet = (d: Device) =>
+  d.Status === "1" && d.Settings?.OutPutSensorStatus === "Block";
+const alerts = (d: Device) => [
+  ...(blockedOutlet(d)
+    ? [
+        "出粮口传感器检测到遮挡，请检查食盆积粮和出粮口。遮挡期间，面板会拦截手动喂食和开启单次喂食。",
+      ]
+    : []),
+  ...(d.Alerts || []),
+  ...(d.Warnings || []),
+];
 function Art({ kind }: { kind: string }) {
   return <span className={"artwork " + kind} aria-hidden="true" />;
 }
@@ -76,7 +86,8 @@ function DeviceView({
     box = d.Available?.includes("clean"),
     feed = d.Available?.includes("feed");
   const url = "#device/" + encodeURIComponent(d.Serial),
-    warnings = alerts(d);
+    warnings = alerts(d),
+    alertLabel = blockedOutlet(d) ? "出粮口遮挡" : warnings.length + " 条提醒";
   const [tab, T] = useState(
     location.hash === url + "/care" ? "care" : "overview",
   );
@@ -151,12 +162,12 @@ function DeviceView({
             (full ? (
               <button className="alertCount" onClick={() => T("care")}>
                 <TriangleAlert />
-                {warnings.length} 条提醒
+                {alertLabel}
               </button>
             ) : (
               <a className="alertCount" href="#alerts">
                 <TriangleAlert />
-                {warnings.length} 条提醒
+                {alertLabel}
               </a>
             ))}
         </div>
