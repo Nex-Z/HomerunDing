@@ -16,6 +16,7 @@ import {
 } from "lucide-react";
 import { request } from "./details";
 type Row = {
+  Serial?: string;
   Changes?: Reading[];
   Readings?: Reading[];
   Time: string;
@@ -397,6 +398,7 @@ function useReport(
   metric: string,
   period: string,
   rev: number,
+  linked = 0,
 ) {
   const key = JSON.stringify([target.family, target.subject, metric, period]);
   type State = {
@@ -446,19 +448,126 @@ function useReport(
       });
     return () => controller.abort();
   }, [target.family, target.subject, metric, period, rev]);
+  // Device detail may add associations. Re-read only the matching saved pet report.
+  const at = state.key === key && !state.pending ? state.data?.At : undefined;
+  useEffect(() => {
+    if (metric !== "petEvents" || !linked || !at) return;
+    const controller = new AbortController();
+    request<Report | null>(
+      "report-cache",
+      { ...target, metric, period },
+      controller.signal,
+    )
+      .then((copy) => {
+        if (
+          controller.signal.aborted ||
+          !copy ||
+          Date.parse(copy.At) !== Date.parse(at)
+        )
+          return;
+        S((old) =>
+          old.key === key && old.data?.At === at
+            ? { ...old, data: { ...old.data, Rows: copy.Rows } }
+            : old,
+        );
+      })
+      .catch(() => {});
+    return () => controller.abort();
+  }, [key, at, linked]);
   return state.key === key ? state : ({} as typeof state);
+}
+type SourceDevice = { Serial: string; Name: string; Room?: string };
+function SameDayDevice({
+  family,
+  device,
+  date,
+  rev,
+  onSaved,
+}: {
+  family: string;
+  device: SourceDevice;
+  date: string;
+  rev: number;
+  onSaved: React.Dispatch<React.SetStateAction<number>>;
+}) {
+  const [open, setOpen] = useState(false);
+  const { data, error, pending } = useReport(
+    { family, subject: device.Serial },
+    open ? "events" : "",
+    date,
+    rev,
+  );
+  const saved =
+    data && !pending && !error && !data.Warning ? data.At : undefined;
+  useEffect(() => {
+    if (saved) onSaved((n) => n + 1);
+  }, [saved, onSaved]);
+  return (
+    <div className="sameDay">
+      <button
+        type="button"
+        aria-expanded={open}
+        onClick={() => setOpen((v) => !v)}
+      >
+        <History size={19} />
+        <span>
+          <strong>{device.Name || "关联设备"}</strong>
+          <small>
+            {device.Room ? device.Room + " · " : ""}查看同日设备动态
+          </small>
+        </span>
+        <ChevronDown size={18} />
+      </button>
+      {open && (
+        <div className="sameDayBody">
+          <p
+            className={error || data?.Warning ? "warn" : "caption"}
+            role="status"
+          >
+            {error ||
+              data?.Warning ||
+              (pending || !data
+                ? "正在读取设备记录…"
+                : "以下是这台设备当天的全部动态，包含其他宠物。")}
+            {data &&
+              " · " +
+                new Date(data.At).toLocaleString("zh-CN", {
+                  month: "numeric",
+                  day: "numeric",
+                  hour: "2-digit",
+                  minute: "2-digit",
+                  timeZone: "Asia/Shanghai",
+                })}
+          </p>
+          {data &&
+            (data.Rows?.length ? (
+              <DeviceActivity rows={data.Rows} />
+            ) : (
+              <Empty>这台设备当天暂无记录</Empty>
+            ))}
+        </div>
+      )}
+    </div>
+  );
 }
 export function Reports({
   family,
   subject,
   pet = false,
   box = false,
+  devices = [],
   initial: _initial,
-}: { pet?: boolean; box?: boolean; initial?: boolean } & Target) {
+}: {
+  devices?: SourceDevice[];
+  pet?: boolean;
+  box?: boolean;
+  initial?: boolean;
+} & Target) {
   const [metric, M] = useState(pet ? "weight" : "events"),
     [date, D] = useState(today),
     [period, P] = useState("day"),
-    [rev, R] = useState(0);
+    [rev, R] = useState(0),
+    [linked, L] = useState(0);
   const timeline = ["events", "history", "petEvents"].includes(metric),
     target = { family, subject };
   const panel = useRef<HTMLElement>(null),
@@ -480,6 +589,7 @@ export function Reports({
     reuse ? "" : metric,
     timeline ? date : period,
     rev,
+    linked,
   );
   const { data, error, pending } = reuse
     ? metric === "weight"
@@ -622,6 +732,22 @@ export function Reports({
               period={period}
             />
           )}
+          {metric === "petEvents" &&
+            devices
+              .filter(
+                (d) =>
+                  d.Serial && data.Rows?.some((row) => row.Serial === d.Serial),
+              )
+              .map((d) => (
+                <SameDayDevice
+                  key={date + d.Serial}
+                  family={family}
+                  device={d}
+                  date={date}
+                  rev={rev}
+                  onSaved={L}
+                />
+              ))}
           <small className="sourceNote">
             {metric === "history"
               ? "按面板观测时间展示。未记录表示该次没有读数。查询时间"

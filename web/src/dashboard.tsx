@@ -697,7 +697,14 @@ export function Dashboard({
                 </div>
               )}
 
-              <Reports key={id} family={f.ID} subject={id} pet initial />
+              <Reports
+                key={id}
+                family={f.ID}
+                subject={id}
+                pet
+                devices={f.Devices ?? []}
+                initial
+              />
             </article>
           </div>
         ) : page === "activity" ? (

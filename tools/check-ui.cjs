@@ -413,6 +413,18 @@ async function main() {
           await p.locator(".dayStrip button").nth(5).click();
           await p.waitForSelector(".sourceNote");
           await check("petEvents");
+          if (process.env.PANEL_SHARED_DAY) {
+            const day = p.getByLabel("记录日期");
+            const previous = await day.inputValue();
+            await day.fill(process.env.PANEL_SHARED_DAY);
+            const toggle = p.locator(".sameDay > button").first();
+            await toggle.click();
+            await p.locator(".sameDay .visitGroups").first().waitFor();
+            await check("linkedDevice");
+            await toggle.click();
+            assert.equal(await p.locator(".sameDayBody").count(), 0);
+            await day.fill(previous);
+          }
           assert.match(await p.locator(".petFacts").innerText(), /生日/);
           assert.match(
             await p.locator(".petFacts").innerText(),

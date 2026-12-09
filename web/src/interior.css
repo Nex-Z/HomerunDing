@@ -1925,3 +1925,43 @@
   margin: 0 0 4px;
   color: #855026;
 }
+
+.sameDay {
+  margin: 18px 0 12px;
+  border: 1px solid #e6ded4;
+  border-radius: 18px;
+  overflow: hidden;
+}
+.shell .sameDay > button {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 15px 16px;
+  text-align: left;
+  background: var(--paper);
+  color: var(--ink);
+}
+.sameDay > button span {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.sameDay > button small {
+  display: block;
+  font-size: 13px;
+  color: var(--muted);
+  margin-top: 4px;
+}
+.sameDay > button[aria-expanded="true"] svg:last-child {
+  transform: rotate(180deg);
+}
+.sameDay > button:focus-visible {
+  outline-offset: -4px;
+}
+.sameDayBody {
+  padding: 0 clamp(10px, 3vw, 20px) 12px;
+}
+.sameDayBody .visitGroups span {
+  font-size: 12px;
+}
