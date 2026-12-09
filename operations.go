@@ -11,6 +11,7 @@ import (
 )
 
 type input struct {
+	Version                                                                int
 	Once                                                                   cloud.OnceEdit
 	Litter                                                                 cloud.LitterEdit
 	Tolerance                                                              cloud.ToleranceEdit
@@ -246,12 +247,17 @@ func (a *app) commands(ctx context.Context, b input, w http.ResponseWriter) erro
 	if !ok || d.Serial == "" {
 		return errors.New("设备不可用")
 	}
-	rows, e := a.db.Query(ctx, "select sent_at,action,portions,outcome from ding.commands where device=$1 order by sent_at desc limit 30", d.Serial)
+	rows, e := a.db.Query(ctx, `select c.request_id::text,c.sent_at,c.action,c.portions,c.outcome,coalesce(r.payload,'{}'::jsonb)
+	from ding.commands c left join ding.reports r on r.family=$2 and r.subject=c.device
+	and r.metric='commandReview' and r.period=c.request_id::text
+	where c.device=$1 order by c.sent_at desc limit 30`, d.Serial, b.Family)
 	if e != nil {
 		return errors.New("查询失败")
 	}
 	defer rows.Close()
 	type item struct {
+		ID       string
+		Review   commandReview
 		At       time.Time
 		Action   string
 		Portions int
@@ -260,7 +266,7 @@ func (a *app) commands(ctx context.Context, b input, w http.ResponseWriter) erro
 	out := []item{}
 	for rows.Next() {
 		var i item
-		if rows.Scan(&i.At, &i.Action, &i.Portions, &i.Outcome) != nil {
+		if rows.Scan(&i.ID, &i.At, &i.Action, &i.Portions, &i.Outcome, &i.Review) != nil {
 			return errors.New("无法读取操作")
 		}
 		out = append(out, i)

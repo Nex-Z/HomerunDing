@@ -1,0 +1,83 @@
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"homerunding/internal/cloud"
+	"net/http/httptest"
+	"testing"
+	"time"
+)
+
+func TestEvidenceWindow(t *testing.T) {
+	start := time.Date(2030, 1, 1, 23, 58, 0, 0, china)
+	calls := 0
+	read := func(_ context.Context, b input) (report, error) {
+		calls++
+		if b.Subject != "box" || b.Metric != "events" || b.Family != "home" {
+			t.Fatal("scope")
+		}
+		var rows []cloud.Event
+		warning := ""
+		switch b.Period {
+		case "2030-01-01":
+			rows = []cloud.Event{{Time: "2030-01-01 23:57:59", Title: "early"}, {Time: "2030-01-01 23:58:00", Title: "start"}, {Time: "2030-01-01 23:58:10", Serial: "other", Title: "foreign"}}
+		case "2030-01-02":
+			warning = "cached"
+			rows = []cloud.Event{{Time: "2030-01-02 00:13:01", Title: "late"}, {Time: "2030-01-02 00:13:00", Title: "end"}, {Time: "2030-01-02 00:01:00", Title: "automatic"}}
+		default:
+			t.Fatal("wrong day")
+		}
+		raw, _ := json.Marshal(rows)
+		return report{Rows: raw, Warning: warning}, nil
+	}
+	b := input{Family: "home", Subject: "box"}
+	r := evidenceWindow(context.Background(), b, start.UTC(), start.Add(time.Minute).UTC(), read)
+	if calls != 1 || !r.Pending || r.Incomplete || len(r.Events) != 1 || r.Events[0].Title != "start" {
+		t.Fatal(r)
+	}
+	r = evidenceWindow(context.Background(), b, start.UTC(), start.Add(time.Hour).UTC(), read)
+	if calls != 3 || r.Pending || !r.Incomplete || len(r.Events) != 3 || r.Events[1].Title != "automatic" || r.Events[2].Title != "end" {
+		t.Fatal(r)
+	}
+}
+
+func testReviewStore(t *testing.T, a *app) {
+	ctx := context.Background()
+	a.token = "test"
+	a.snapshot = &cloud.Snapshot{Families: []cloud.Family{{ID: "home", Devices: []cloud.Device{{Serial: "box"}, {Serial: "other"}}}}}
+	const id = "11111111-1111-4111-8111-111111111111"
+	if _, err := a.db.Exec(ctx, "insert into ding.commands(request_id,device,action,portions,outcome) values($1,'box','clean',0,'accepted')", id); err != nil {
+		t.Fatal(err)
+	}
+	b := input{Family: "home", Subject: "box", RequestID: id, Value: "done", Confirm: true}
+	for _, bad := range []func(*input){func(x *input) { x.Subject = "other" }, func(x *input) { x.Family = "other" }, func(x *input) { x.Confirm = false }, func(x *input) { x.Value = "verified" }, func(x *input) { x.Version = 1 }} {
+		x := b
+		bad(&x)
+		if _, err := a.saveReview(ctx, x); err == nil {
+			t.Fatal("invalid review accepted")
+		}
+	}
+	if _, err := a.saveReview(ctx, b); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := a.saveReview(ctx, b); err == nil {
+		t.Fatal("stale update")
+	}
+	b.Version = 1
+	b.Value = "unclear"
+	if _, err := a.saveReview(ctx, b); err != nil {
+		t.Fatal(err)
+	}
+	w := httptest.NewRecorder()
+	if err := a.commands(ctx, b, w); err != nil {
+		t.Fatal(err)
+	}
+	var logs []struct {
+		ID, Outcome string
+		Review      commandReview
+	}
+	if json.Unmarshal(w.Body.Bytes(), &logs) != nil || len(logs) != 1 || logs[0].ID != id || logs[0].Outcome != "accepted" || logs[0].Review.Result != "unclear" || logs[0].Review.Version != 2 {
+		t.Fatal("review or transport outcome lost")
+	}
+}

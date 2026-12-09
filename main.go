@@ -257,6 +257,22 @@ func (a *app) api(w http.ResponseWriter, r *http.Request) {
 			a.enrichTimeline(ctx, b, &result)
 			json.NewEncoder(w).Encode(result)
 			return
+		case "/api/command-evidence":
+			result, e := a.evidence(ctx, b)
+			if e != nil {
+				fail(400, e.Error())
+				return
+			}
+			json.NewEncoder(w).Encode(result)
+			return
+		case "/api/command-review":
+			result, e := a.saveReview(ctx, b)
+			if e != nil {
+				fail(409, e.Error())
+				return
+			}
+			json.NewEncoder(w).Encode(result)
+			return
 		case "/api/commands":
 			if e := a.commands(ctx, b, w); e != nil {
 				fail(400, e.Error())

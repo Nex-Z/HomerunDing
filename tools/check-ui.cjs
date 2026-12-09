@@ -21,6 +21,7 @@ async function main() {
         if (
           r.method() === "GET" ||
           path === "/api/commands" ||
+          path === "/api/command-evidence" ||
           path === "/api/check-action" ||
           path === "/api/litter-options" ||
           path === "/api/report" ||

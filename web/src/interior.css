@@ -1627,3 +1627,111 @@
 .onceEditor .filters {
   margin-top: 16px;
 }
+
+.commandEntry {
+  padding: 12px 0;
+  overflow-wrap: anywhere;
+}
+.commandEntry + .commandEntry {
+  border-top: 1px solid var(--line);
+}
+.commandEntry .detailLine {
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 4px 2px;
+  border: 0;
+  font-weight: 650;
+}
+.commandEntry .detailLine small {
+  margin-top: 4px;
+  font-weight: 400;
+  color: var(--muted);
+}
+.commandReview {
+  margin-top: 8px;
+  border-radius: 16px;
+  background: var(--paper);
+  font-size: 14px;
+}
+.commandReview svg {
+  width: 18px;
+  height: 18px;
+  flex: none;
+}
+.reviewToggle,
+.reviewHeading {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  text-align: left;
+}
+.reviewToggle {
+  padding: 12px 14px;
+  font-weight: 650;
+  color: var(--ink);
+}
+.reviewToggle svg:last-child,
+.reviewHeading button {
+  margin-left: auto;
+}
+.reviewToggle[aria-expanded="true"] svg:last-child {
+  transform: rotate(180deg);
+}
+.reviewBody {
+  padding: 0 14px 15px;
+}
+.logList .reviewBody p {
+  padding: 0;
+  margin: 8px 0 14px;
+}
+.reviewBody .reviewHeading button {
+  min-width: 44px;
+}
+.reviewBody ol {
+  margin: 12px 0;
+}
+.reviewBody li {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 4px 8px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--line);
+}
+.reviewBody time {
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+}
+.reviewBody li span {
+  grid-column: 2;
+}
+.reviewBody fieldset {
+  min-width: 0;
+  margin: 20px 0 8px;
+}
+.reviewBody legend {
+  font-weight: 700;
+}
+.reviewChoices {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 5px;
+  margin-top: 9px;
+}
+.reviewChoices button {
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 7px 2px;
+}
+.reviewChoices button[aria-pressed="true"] {
+  background: var(--tone);
+  color: var(--ink);
+  border-color: currentColor;
+  font-weight: 700;
+}
+.reviewBody > button {
+  width: 100%;
+}
+.logList .reviewBody [role="alert"] {
+  color: #973820;
+}

@@ -67,11 +67,46 @@ async function main() {
       }, state);
       const writes = [],
         errors = [];
+      const log = {
+        ID: "demo-command",
+        At: "2030-02-03T15:58:00Z",
+        Action: "feed",
+        Portions: 2,
+        Outcome: "accepted",
+        Review: { Result: "", Version: 0 },
+      };
       page.on("pageerror", (e) => errors.push(e.message));
       await page.route("**/*", (route) => {
         const r = route.request(),
           u = new URL(r.url());
         if (u.origin !== "https://panel.invalid") return route.abort();
+        if (u.pathname === "/api/commands")
+          return route.fulfill({ json: [log] });
+        if (u.pathname === "/api/command-evidence")
+          return route.fulfill({
+            json: {
+              Incomplete: true,
+              Pending: false,
+              Events: [
+                { Time: "2030-02-04 00:01:02", Title: "计划出粮成功 · 1 份" },
+              ],
+            },
+          });
+        if (u.pathname === "/api/command-review") {
+          const data = r.postDataJSON();
+          if (
+            !data.confirm ||
+            data.requestID !== log.ID ||
+            data.version !== log.Review.Version
+          )
+            return route.fulfill({ status: 409, json: { error: "stale" } });
+          log.Review = {
+            Result: data.value,
+            Version: data.version + 1,
+            At: "2030-02-03T16:03:00Z",
+          };
+          return route.fulfill({ json: log.Review });
+        }
         if (u.pathname === "/api/action") {
           writes.push(r.postDataJSON());
           return route.fulfill({ status: 409, json: { error: "结果未知" } });
@@ -91,6 +126,31 @@ async function main() {
       const click = (name) =>
         page.getByRole("button", { name, exact: true }).click();
       await click("出粮口遮挡");
+      await click("操作日志");
+      await click("查看设备动态并核对");
+      await page.getByText("计划出粮成功 · 1 份").waitFor();
+      assert(await page.getByText("保存核对结果").isDisabled());
+      await click("无法确认");
+      await click("保存核对结果");
+      await page.getByText("现场记录 · 无法确认").waitFor();
+      assert.equal(log.Review.Result, "unclear");
+      assert.equal(writes.length, 0);
+      assert(
+        await page.evaluate(
+          () => document.documentElement.scrollWidth <= innerWidth,
+        ),
+      );
+      if (process.env.PANEL_SHOTS)
+        await page
+          .locator(".logList")
+          .screenshot({
+            path: path.join(process.env.PANEL_SHOTS, "review" + width + ".png"),
+          });
+      await click("收起日志");
+      await click("操作日志");
+      await page.getByText("现场记录 · 无法确认").waitFor();
+      await page.getByText("云端已受理").waitFor();
+      await click("收起日志");
       await page.getByText(/出粮口传感器检测到遮挡/).waitFor();
       await click("喂食计划");
       const row = page.locator(".onceRow");

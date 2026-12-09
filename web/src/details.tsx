@@ -1,3 +1,4 @@
+import { CommandReview, localTime, type Review } from "./command-review";
 import { LitterEditor } from "./litter";
 import { ToleranceEditor, type WeightPreview } from "./tolerance";
 import { SensorRow, type Sensor } from "./sensors";
@@ -51,7 +52,14 @@ for (const [k, v] of Object.entries(settings)) {
   labels[k + "On"] = "开启" + v;
   labels[k + "Off"] = "关闭" + v;
 }
-type Log = { At: string; Action: string; Portions: number; Outcome: string };
+type Log = {
+  ID: string;
+  Review: Review;
+  At: string;
+  Action: string;
+  Portions: number;
+  Outcome: string;
+};
 export function Actions({
   family,
   subject,
@@ -142,7 +150,9 @@ export function Actions({
       S(
         setting
           ? "已回读并确认设备设置。"
-          : "云端已受理，请在设备时间线核对执行结果。",
+          : quick
+            ? "云端已受理，请进入设备的操作日志核对执行结果。"
+            : "云端已受理，请在操作日志核对执行结果。",
       );
     } catch (e) {
       S(msg(e) + "。请核对设备后再操作。");
@@ -199,22 +209,53 @@ export function Actions({
           {!logs.length && (
             <p className="caption">还没有通过面板操作过设备。</p>
           )}
-          {logs.map((x, i) => (
-            <div className="detailLine" key={i}>
-              <div>
-                {labels[x.Action] ?? x.Action}{" "}
-                {x.Portions ? x.Portions + " 份" : ""}
-                <small>{new Date(x.At).toLocaleString()}</small>
+          {logs.map((x) => (
+            <div className="commandEntry" key={x.ID}>
+              <div className="detailLine">
+                <div>
+                  {labels[x.Action] ?? x.Action}{" "}
+                  {x.Portions ? x.Portions + " 份" : ""}
+                  <small>{localTime(x.At)} · 北京时间</small>
+                </div>
+                <span className={"commandState " + x.Outcome}>
+                  {x.Outcome === "verified"
+                    ? "回读一致"
+                    : x.Outcome === "not_sent"
+                      ? "未下发"
+                      : x.Outcome === "accepted"
+                        ? "云端已受理"
+                        : "下发结果未知"}
+                </span>
               </div>
-              <span className={"commandState " + x.Outcome}>
-                {x.Outcome === "verified"
-                  ? "回读一致"
-                  : x.Outcome === "not_sent"
-                    ? "未下发"
-                    : x.Outcome === "accepted"
-                      ? "已受理 · 待核对"
-                      : "结果未知"}
-              </span>
+              {["feed", "clean", "fill"].includes(x.Action) &&
+                ["accepted", "unknown"].includes(x.Outcome) &&
+                x.ID && (
+                  <CommandReview
+                    review={x.Review}
+                    load={() =>
+                      request("command-evidence", {
+                        family,
+                        subject,
+                        requestID: x.ID,
+                      })
+                    }
+                    save={async (value) => {
+                      const review = await request<Review>("command-review", {
+                        family,
+                        subject,
+                        requestID: x.ID,
+                        version: x.Review.Version,
+                        value,
+                        confirm: true,
+                      });
+                      L((current) =>
+                        current?.map((row) =>
+                          row.ID === x.ID ? { ...row, Review: review } : row,
+                        ),
+                      );
+                    }}
+                  />
+                )}
             </div>
           ))}
         </section>
