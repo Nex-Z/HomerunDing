@@ -12,9 +12,12 @@ import {
   ChartNoAxesColumn,
   Scale,
   History,
+  ChevronDown,
 } from "lucide-react";
 import { request } from "./details";
 type Row = {
+  Changes?: Reading[];
+  Readings?: Reading[];
   Time: string;
   Title: string;
   Pets?: string[];
@@ -22,6 +25,27 @@ type Row = {
   Value: number | null;
   Seconds?: number | null;
 };
+type Reading = { Name: string; Value: string };
+
+function Readings({ items }: { items: Reading[] }) {
+  return (
+    <dl className="observedValues">
+      {items.map((r) => (
+        <div
+          key={r.Name}
+          className={
+            ["设备提醒", "读取提示"].includes(r.Name)
+              ? "readingNote"
+              : undefined
+          }
+        >
+          <dt>{r.Name}</dt>
+          <dd>{r.Value}</dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
 type Report = {
   At: string;
   Rows: Row[];
@@ -112,9 +136,7 @@ function Calendar({
           <button
             key={d}
             aria-label={d}
-            aria-description={
-              recorded.includes(d) ? "本地已保存动态" : undefined
-            }
+            aria-description={recorded.includes(d) ? "本地已有记录" : undefined}
             className={recorded.includes(d) ? "recordedDay" : undefined}
             aria-pressed={d === date}
             onClick={() => set(d)}
@@ -125,9 +147,7 @@ function Calendar({
         ))}
       </div>
       {recorded.some((d) => d <= end && d >= shift(end, -6)) && (
-        <small className="dayKey">
-          圆点表示本地已保存动态，其他日期也可点开查询。
-        </small>
+        <small className="dayKey">圆点表示本地已有记录。</small>
       )}
     </>
   );
@@ -136,6 +156,28 @@ function Timeline({ rows, pet }: { rows: Row[]; pet: boolean }) {
   return (
     <ol className="timeline">
       {rows.map((x, i) => {
+        if (x.Readings)
+          return (
+            <li key={x.Time + i}>
+              <time className="observedAt" title={x.Time}>
+                {x.Time.slice(11, 19)}
+              </time>
+              <span className="eventIcon">
+                <History />
+              </span>
+              <div className="observation">
+                <b>{x.Title}</b>
+                {!!x.Changes?.length && <Readings items={x.Changes} />}
+                <details>
+                  <summary>
+                    当时的读数
+                    <ChevronDown size={16} />
+                  </summary>
+                  <Readings items={x.Readings} />
+                </details>
+              </div>
+            </li>
+          );
         const toilet = x.Title.startsWith("如厕"),
           feed = /^(计划出粮|部分出粮).* · /.test(x.Title),
           warning = /失败|未出|已终止|待核对/.test(x.Title),
@@ -447,7 +489,7 @@ export function Reports({
           )}
           <small className="sourceNote">
             {metric === "history"
-              ? "本地采集，仅列出状态变化"
+              ? "按面板观测时间展示。未记录表示该次没有读数。查询时间"
               : timeline
                 ? "合并霍曼云端和本地记录，早期历史可能不完整"
                 : "霍曼云端统计"}{" "}

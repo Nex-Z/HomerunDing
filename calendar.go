@@ -56,6 +56,33 @@ func (a *app) nextMissingDay(ctx context.Context, now time.Time) input {
 }
 
 func (a *app) markRecordedDays(ctx context.Context, b input, r *report) {
+	if b.Metric == "history" {
+		day, err := time.ParseInLocation(time.DateOnly, b.Period, china)
+		if err != nil {
+			return
+		}
+		rows, err := a.db.Query(ctx, `select distinct to_char(observed_at at time zone 'Asia/Shanghai','YYYY-MM-DD') as day
+		from ding.history where observed_at >= $1 and observed_at < $2
+		and families @> jsonb_build_array(jsonb_build_object('ID',$3::text,'Devices',
+		 jsonb_build_array(jsonb_build_object('Serial',$4::text)))) order by day`,
+			day.AddDate(0, 0, -6), day.AddDate(0, 0, 7), b.Family, b.Subject)
+		if err != nil {
+			return
+		}
+		defer rows.Close()
+		var dates []string
+		for rows.Next() {
+			var date string
+			if rows.Scan(&date) != nil {
+				return
+			}
+			dates = append(dates, date)
+		}
+		if rows.Err() == nil {
+			r.RecordedDays = dates
+		}
+		return
+	}
 	if b.Metric != "events" && b.Metric != "petEvents" {
 		return
 	}

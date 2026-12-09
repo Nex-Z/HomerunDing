@@ -1753,3 +1753,67 @@
   font-size: 13px;
   line-height: 1.6;
 }
+
+.timeline .observation {
+  flex: 1;
+  min-width: 0;
+}
+.observation .observedValues {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.65;
+}
+.observedValues > div {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 2px 12px;
+  padding: 5px 0;
+}
+.observedValues dt {
+  color: var(--muted);
+}
+.observedValues dd {
+  margin: 0;
+  font-weight: 550;
+  font-variant-numeric: tabular-nums;
+}
+.shell .timeline .observation details {
+  margin: 8px 0 0;
+  padding: 0 14px;
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+}
+.observation .observedValues dd {
+  white-space: pre-line;
+  min-width: 0;
+}
+.observation .observedValues .readingNote dd {
+  width: 100%;
+  font-weight: 400;
+  line-height: 1.8;
+}
+.timeline .observedAt {
+  font-size: 12px;
+  letter-spacing: -0.3px;
+  white-space: nowrap;
+}
+.observation summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 44px;
+  font-size: 14px;
+  cursor: pointer;
+}
+.observation summary::-webkit-details-marker {
+  display: none;
+}
+.observation details[open] summary svg {
+  transform: rotate(180deg);
+}
+.observation details .observedValues {
+  border-top: 1px solid var(--line);
+  padding: 6px 0 10px;
+}

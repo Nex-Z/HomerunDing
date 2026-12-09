@@ -170,7 +170,15 @@ async function main() {
             await p.locator(".columns button").first().click();
             await check("months");
             await click("状态变化");
+            await p.locator(".calendarTools").getByText("今天").click();
             await p.waitForSelector(".sourceNote");
+            const observation = p.locator(".observation details").last();
+            await observation.waitFor();
+            assert(await p.locator(".dayStrip .recordedDay").count());
+            await check("historyClosed");
+            await observation.locator("summary").click();
+            await observation.locator("dl").waitFor();
+            await observation.scrollIntoViewIfNeeded();
             await check("history");
             await click("设备动态");
             await p.locator(".dayStrip button").nth(5).click();

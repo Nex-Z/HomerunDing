@@ -390,5 +390,7 @@ func (a *app) api(w http.ResponseWriter, r *http.Request) {
 const saveSnapshot = `with changed as (
  insert into ding.history(observed_at,families)
  select $1,coalesce($2::jsonb,'[]'::jsonb) from ding.state where singleton and
- (snapshot is null or snapshot->'Families' is distinct from ($3::jsonb)->'Families'))
+ (snapshot is null or snapshot->'Families' is distinct from ($3::jsonb)->'Families'
+ or ((snapshot->>'At')::timestamptz at time zone 'Asia/Shanghai')::date
+ is distinct from ($1::timestamptz at time zone 'Asia/Shanghai')::date))
  update ding.state set snapshot=$3,revision=revision+1 where singleton`
