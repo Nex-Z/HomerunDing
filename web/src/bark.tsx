@@ -5,6 +5,7 @@ import { Button } from "./components/ui/button";
 import { request } from "./details";
 const options = {
   Enabled: "启用自动通知",
+  SyncInterrupted: "霍曼同步中断",
   SessionExpired: "霍曼登录失效",
   Alerts: "新增设备异常和余量不足",
   Offline: "设备离线",
@@ -17,7 +18,7 @@ const options = {
   Summary: "每日家庭摘要",
 };
 const groups = [
-  ["通知开关", Bell, ["Enabled", "SessionExpired"]],
+  ["通知开关", Bell, ["Enabled", "SessionExpired", "SyncInterrupted"]],
   [
     "设备提醒",
     ShieldAlert,
@@ -158,6 +159,12 @@ export function Bark({ initial = false }: { initial?: boolean }) {
                         {k === "FeedIssues" && (
                           <small>
                             按设备记录提醒。同一餐可能有多次尝试，短时间内的异常会合并。同步可能延迟几分钟。
+                          </small>
+                        )}
+                        {k === "SyncInterrupted" && (
+                          <small>
+                            连续同步失败满 10
+                            分钟后提醒一次。若断网导致提醒未送达，恢复后补发中断时长。开启恢复提醒后，已送达的中断也会通知恢复。
                           </small>
                         )}
                         {k === "SessionExpired" && (

@@ -78,6 +78,7 @@ func TestIsolatedExpiryStore(t *testing.T) {
 	block, _ := aes.NewCipher(make([]byte, 32))
 	box, _ := cipher.NewGCMWithRandomNonce(block)
 	a := &app{db: db, box: box}
+	t.Run("sync notices", func(t *testing.T) { testSyncStore(t, &app{db: db, box: box}) })
 	t.Run("calendar archive", func(t *testing.T) { testCalendarStore(t, &app{db: db, box: box}) })
 	t.Run("device observations", func(t *testing.T) { testHistoryStore(t, &app{db: db, box: box}) })
 	t.Run("command reviews", func(t *testing.T) { testReviewStore(t, &app{db: db, box: box}) })

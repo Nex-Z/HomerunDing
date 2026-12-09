@@ -418,6 +418,10 @@ async function main() {
               await p.locator("dialog[open]").getByText("取消").click();
             }
           }
+          const syncRule = p.getByLabel("霍曼同步中断");
+          await syncRule.click();
+          await check("syncRule");
+          await syncRule.click();
           const expiry = p.getByLabel("霍曼登录失效");
           const outlet = p.getByLabel("出粮口持续遮挡");
           await outlet.click();

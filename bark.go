@@ -19,6 +19,7 @@ import (
 )
 
 type rules struct {
+	SyncInterrupted                                              bool
 	Outlet                                                       bool
 	SessionExpired                                               bool
 	Care                                                         bool
@@ -34,6 +35,7 @@ type barkView struct {
 	History    []string
 }
 type barkState struct {
+	Outage         syncNotice
 	Outlets        map[string]outletWatch
 	Expiry         expiryNotice
 	CareSent       map[string]string
@@ -176,6 +178,9 @@ func (a *app) barkAPI(ctx context.Context, in input, w http.ResponseWriter) erro
 		if !in.Rules.Enabled || !in.Rules.Outlet || !b.Rules.Outlet || in.Value != "" {
 			b.Outlets = nil
 		}
+		if !in.Rules.Enabled || !in.Rules.SyncInterrupted || in.Value != "" {
+			b.Outage = syncNotice{}
+		}
 		b.Rules = in.Rules
 		b.Previous = nil
 	case "test":
@@ -309,7 +314,14 @@ func (a *app) notify() {
 		a.problem = "通知数据库不可用"
 		return
 	}
-	defer tx.Rollback(context.Background())
+	// Release the notification row before opening the recovery transaction.
+	pending := false
+	defer func() {
+		tx.Rollback(context.Background())
+		if pending {
+			a.checkSyncNotice(true, a.snapshot.At, push)
+		}
+	}()
 	b, e := a.loadBark(ctx, tx)
 	if e != nil {
 		a.problem = e.Error()
@@ -318,6 +330,7 @@ func (a *app) notify() {
 	if !b.Rules.Enabled || b.Key == "" || a.snapshot == nil {
 		return
 	}
+	pending = !b.Outage.First.IsZero()
 	if !a.snapshot.At.After(b.Observed) {
 		return
 	}

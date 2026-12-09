@@ -171,6 +171,7 @@ func (a *app) refresh() {
 			}
 			return
 		}
+		a.checkSyncNotice(false, time.Now(), push)
 		log.Print("sync failed: ", e)
 		a.problem = e.Error()
 		return
