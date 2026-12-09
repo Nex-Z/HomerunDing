@@ -1,5 +1,7 @@
 // Run against a paired two-device panel with Playwright and Chrome installed.
-const { chromium } = require("playwright");
+const { chromium } = require(
+  require.resolve("playwright", { paths: [__dirname + "/../web"] }),
+);
 const assert = require("node:assert/strict");
 const base = process.env.PANEL_URL || "http://127.0.0.1:8787/";
 async function main() {

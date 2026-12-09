@@ -1,5 +1,7 @@
 // Exercise nonempty plans against the compiled UI. All network requests are intercepted.
-const { chromium } = require("playwright"),
+const { chromium } = require(
+    require.resolve("playwright", { paths: [__dirname + "/../web"] }),
+  ),
   assert = require("node:assert/strict"),
   path = require("node:path");
 const root = path.resolve(__dirname, "../web/dist");
@@ -27,7 +29,10 @@ async function main() {
         Product: "8",
         ModelID: "3",
         Status: "1",
-        Settings: { OneTime: { Rows: [job], Unrecognized: 0 } },
+        Settings: {
+          OutPutSensorStatus: "Block",
+          OneTime: { Rows: [job], Unrecognized: 0 },
+        },
         PlanEditable: true,
         Plan: [{ Time: "08:00", Enabled: true, Mask: 127, Portions: 1 }],
         Alerts: [],
@@ -53,6 +58,8 @@ async function main() {
       await page.addInitScript((s) => {
         window.EventSource = class {
           constructor() {
+            window.updatePanel = (next) =>
+              this.onmessage({ data: JSON.stringify(next) });
             setTimeout(() => this.onmessage?.({ data: JSON.stringify(s) }), 0);
           }
           close() {}
@@ -83,6 +90,8 @@ async function main() {
       await page.goto("https://panel.invalid/#device/demo");
       const click = (name) =>
         page.getByRole("button", { name, exact: true }).click();
+      await click("出粮口遮挡");
+      await page.getByText(/出粮口传感器检测到遮挡/).waitFor();
       await click("喂食计划");
       const row = page.locator(".onceRow");
       await row.click();
@@ -108,6 +117,18 @@ async function main() {
       assert.equal(writes[0].once.Next.Enabled, false);
       assert.equal(writes[1].once.Delete, true);
       assert.equal(writes[1].once.Next, null);
+      await click("取消");
+      await row.click();
+      await click("删除这条安排");
+      await dialog.getByText("确认删除").waitFor();
+      job.Time = "11:30";
+      device.Settings.OutPutSensorStatus = "Normal";
+      await page.evaluate((next) => window.updatePanel(next), state);
+      await dialog.getByText(/安排已变化/).waitFor();
+      assert(await dialog.getByText("确认删除").isDisabled());
+      await click("取消");
+      assert.equal(await page.getByText("出粮口遮挡").count(), 0);
+      assert.equal(writes.length, 2);
       assert.deepEqual(errors, []);
       await page.close();
       console.log(width, "isolated plan checks passed");
