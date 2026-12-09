@@ -20,13 +20,30 @@ import { useState, useRef } from "react";
 import { Button } from "./components/ui/button";
 import { NightEditor, type NightWindow } from "./night";
 export async function request<T>(path: string, body?: unknown): Promise<T> {
-  const res = await fetch("/api/" + path, {
-    method: body ? "POST" : "GET",
-    headers: { "X-HomerunDing": "1", "Content-Type": "application/json" },
-    body: body ? JSON.stringify(body) : undefined,
-  });
-  const data = await res.json();
-  if (!res.ok) throw Error(data.error || "请求失败");
+  const uncertain =
+    "未收到有效回执，操作结果未知。请先查看操作日志并核对设备，勿重复提交";
+  let res: Response, data;
+  try {
+    res = await fetch("/api/" + path, {
+      method: body ? "POST" : "GET",
+      redirect: path === "action" ? "error" : "follow",
+      headers: { "X-HomerunDing": "1", "Content-Type": "application/json" },
+      body: body ? JSON.stringify(body) : undefined,
+    });
+    data = await res.json();
+  } catch {
+    throw Error(
+      path === "action" ? uncertain : "无法读取面板响应，请检查连接后刷新",
+    );
+  }
+  if (
+    path === "action" &&
+    (res.ok
+      ? typeof data?.connected !== "boolean"
+      : typeof data?.error !== "string")
+  )
+    throw Error(uncertain);
+  if (!res.ok) throw Error(data?.error || "请求失败");
   return data;
 }
 type Target = { family: string; subject: string };

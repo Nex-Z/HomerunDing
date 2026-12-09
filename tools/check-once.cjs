@@ -109,6 +109,10 @@ async function main() {
         }
         if (u.pathname === "/api/action") {
           writes.push(r.postDataJSON());
+          if (writes.length === 1)
+            return width === 320
+              ? route.abort("connectionreset")
+              : route.fulfill({ json: {} });
           return route.fulfill({ status: 409, json: { error: "结果未知" } });
         }
         if (u.pathname.startsWith("/api/"))
@@ -141,11 +145,9 @@ async function main() {
         ),
       );
       if (process.env.PANEL_SHOTS)
-        await page
-          .locator(".logList")
-          .screenshot({
-            path: path.join(process.env.PANEL_SHOTS, "review" + width + ".png"),
-          });
+        await page.locator(".logList").screenshot({
+          path: path.join(process.env.PANEL_SHOTS, "review" + width + ".png"),
+        });
       await click("收起日志");
       await click("操作日志");
       await page.getByText("现场记录 · 无法确认").waitFor();
@@ -160,6 +162,10 @@ async function main() {
       await click("确认保存");
       const dialog = page.locator(".onceEditor[open]");
       await dialog.getByRole("alert").waitFor();
+      assert.match(
+        await dialog.getByRole("alert").innerText(),
+        /操作结果未知.*勿重复提交/,
+      );
       assert(await dialog.getByText("确认保存").isDisabled());
       await click("取消");
       await row.click();

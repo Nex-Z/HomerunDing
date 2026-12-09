@@ -114,7 +114,10 @@ func (a *app) checkAction(ctx context.Context, b input) (cloud.Device, error) {
 	if !ok || d.Serial == "" || b.Metric != "" {
 		return d, errors.New("请重新选择设备并确认操作")
 	}
-	if time.Since(a.snapshot.At) > 2*time.Minute || a.problem != "" {
+	if err := commandConflict(ctx, a.db, d.Serial, b.RequestID); err != nil {
+		return d, err
+	}
+	if age := time.Since(a.snapshot.At); age < 0 || age > 2*time.Minute || a.problem != "" {
 		return d, errors.New("请先刷新设备状态")
 	}
 	if b.Action == "once" {
@@ -140,22 +143,16 @@ func (a *app) checkAction(ctx context.Context, b input) (cloud.Device, error) {
 	}
 	return d, a.c.Preflight(ctx, a.token, d, b.Action, b.Portions)
 }
-func (a *app) act(ctx context.Context, b input) error {
+func (a *app) act(ctx context.Context, b input, received time.Time) error {
+	if err := timelyAction(b.Action, received); err != nil {
+		return err
+	}
 	if !b.Confirm || b.RequestID == "" {
 		return errors.New("请重新选择设备并确认操作")
 	}
 	d, e := a.checkAction(ctx, b)
 	if e != nil {
 		return e
-	}
-	// Reserve before sending. A crash or network timeout must never replay a physical action.
-	tx, e := a.db.Begin(ctx)
-	if e != nil {
-		return errors.New("无法记录操作")
-	}
-	defer tx.Rollback(context.Background())
-	if _, e = tx.Exec(ctx, "select pg_advisory_xact_lock(hashtext($1))", d.Serial); e != nil {
-		return errors.New("设备锁不可用")
 	}
 	label := b.Action
 	if b.Action == "once" {
@@ -193,9 +190,12 @@ func (a *app) act(ctx context.Context, b input) error {
 		}
 		b.Portions = 0
 	}
-	tag, e := tx.Exec(ctx, reserveCommand, b.RequestID, d.Serial, label, b.Portions)
-	if e != nil || tag.RowsAffected() != 1 || tx.Commit(ctx) != nil {
-		return errors.New("操作未发送，请检查是否重复提交或在一分钟内操作过该设备")
+	if e = a.reserve(ctx, b, d.Serial, label, received); e != nil {
+		return e
+	}
+	if e = timelyAction(b.Action, received); e != nil {
+		// A delayed commit can outlive the confirmation. Log this as not sent.
+		return a.finishCommand(ctx, b, e)
 	}
 	if care {
 		e = a.c.ChangeCare(ctx, a.token, d, b.Action, b.Care)
@@ -218,6 +218,9 @@ func (a *app) act(ctx context.Context, b input) error {
 	} else {
 		e = a.c.Act(ctx, a.token, d, b.Action, b.Portions)
 	}
+	return a.finishCommand(ctx, b, e)
+}
+func (a *app) finishCommand(ctx context.Context, b input, e error) error {
 	outcome := commandOutcome(b.Action, e)
 	if outcome == "unknown" {
 		return e
@@ -278,8 +281,8 @@ func (a *app) commands(ctx context.Context, b input, w http.ResponseWriter) erro
 	return json.NewEncoder(w).Encode(out)
 }
 
-const reserveCommand = `insert into ding.commands(request_id,device,action,portions)
-   select $1,$2,$3,$4 where not exists(select 1 from ding.commands where device=$2 and outcome<>'not_sent' and sent_at>now()-interval '60 seconds') on conflict do nothing`
+const reserveCommand = `insert into ding.commands(request_id,device,action,portions,sent_at)
+   select $1,$2,$3,$4,statement_timestamp() where not exists(select 1 from ding.commands where device=$2 and outcome<>'not_sent' and sent_at>statement_timestamp()-interval '60 seconds') on conflict do nothing`
 
 func mergeEvents(current, previous []cloud.Event) []cloud.Event {
 	seen := map[string]bool{}

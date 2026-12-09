@@ -211,6 +211,7 @@ func (a *app) handlerScheme(addr, scheme string) http.Handler {
 	})
 }
 func (a *app) api(w http.ResponseWriter, r *http.Request) {
+	received := time.Now()
 	w.Header().Set("Content-Type", "application/json")
 	fail := func(status int, msg string) {
 		log.Printf("local request rejected status=%d reason=%s", status, msg)
@@ -314,7 +315,7 @@ func (a *app) api(w http.ResponseWriter, r *http.Request) {
 			json.NewEncoder(w).Encode(map[string]bool{"ready": true})
 			return
 		case "/api/action":
-			if e := a.act(ctx, b); e != nil {
+			if e := a.act(ctx, b, received); e != nil {
 				fail(409, e.Error())
 				return
 			}
