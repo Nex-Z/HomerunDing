@@ -51,6 +51,8 @@ func main() {
 	interval := flag.Duration("interval", time.Minute, "同步间隔")
 	initAddr := flag.String("init-https", "", "生成指定 IPv4 地址的 HTTPS 配置后退出")
 	automation := flag.Bool("init-automation", false, "生成家庭自动化只读密钥后退出")
+	verify := flag.Bool("verify-store", false, "只读检查数据库、会话和通知密钥后退出")
+	stderr := flag.Bool("stderr", os.Getenv("HOMERUNDING_LOG_STDERR") == "1", "将服务日志写入标准错误，交给容器或系统管理")
 	flag.Parse()
 	if *automation {
 		if e := initAutomation(*dir); e != nil {
@@ -65,12 +67,14 @@ func main() {
 		}
 		return
 	}
-	logfile, err := os.OpenFile(filepath.Join(*dir, "service.log"), os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0600)
-	if err != nil {
-		log.Fatal("无法打开本地日志")
+	if !*stderr && !*verify {
+		logfile, err := os.OpenFile(filepath.Join(*dir, "service.log"), os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0600)
+		if err != nil {
+			log.Fatal("无法打开本地日志")
+		}
+		defer logfile.Close()
+		log.SetOutput(logfile)
 	}
-	defer logfile.Close()
-	log.SetOutput(logfile)
 	if *interval < 30*time.Second || !validAddr(*addr) {
 		log.Fatal("请使用 127.0.0.1:端口，间隔至少 30 秒")
 	}
@@ -99,6 +103,12 @@ func main() {
 	}
 	defer db.Close()
 	a := &app{db: db, c: c, box: box, maxAge: 2**interval + time.Minute}
+	if *verify {
+		if err := a.verifyStore(ctx); err != nil {
+			log.Fatal(err)
+		}
+		return
+	}
 	var sealed []byte
 	if db.QueryRow(ctx, "select session,snapshot from ding.state where singleton").Scan(&sealed, &a.snapshot) != nil {
 		log.Fatal("无法读取数据库，请检查网络、权限和 schema.sql")

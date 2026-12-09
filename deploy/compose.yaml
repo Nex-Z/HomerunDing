@@ -11,6 +11,8 @@ services:
       - ./releases/${RELEASE:?set RELEASE}/homerunding:/app:ro
       - ./data:/data
       - /etc/localtime:/etc/localtime:ro
+    environment:
+      HOMERUNDING_LOG_STDERR: "1"
     command: ["/app", "-config", "/data"]
     healthcheck:
       test: ["CMD", "wget", "-q", "--no-check-certificate", "-O", "/dev/null", "https://${LAN_IP:?set LAN_IP}:8788/"]

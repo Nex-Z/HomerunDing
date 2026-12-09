@@ -31,6 +31,8 @@ Go 将 React、Tailwind CSS 页面和插画嵌入一个可执行文件。历史�
 
 ## 第一次部署
 
+可从 [GitHub Actions](https://github.com/Nex-Z/HomerunDing/actions/workflows/check.yml) 最近一次成功的 main 推送下载 `homerunding-linux` 构建产物（需登录 GitHub，产物有保留期限）。解压外层 ZIP 后执行 `sha256sum -c SHA256SUMS`，再按 `uname -m` 选择压缩包。x86_64 对应 amd64，aarch64 对应 arm64。
+
 以下命令在 Linux 项目根目录执行。准备 Go 1.26.2 或更新版本、Node.js 24、Python 3.11+、PostgreSQL（实测 17）和客户端工具。只运行编译好的程序时无需 Go 和 Node.js。
 
 ### 1. 构建单文件程序
@@ -43,7 +45,7 @@ mkdir -p bin
 CGO_ENABLED=0 go build -trimpath -o bin/homerunding .
 ```
 
-跨架构编译可在最后一行同时指定 `GOOS=linux GOARCH=arm64` 或 `GOARCH=amd64`。Windows 可运行 `./deploy/build.ps1` 构建两种 Linux 架构，再用 `python deploy/package.py` 打包并生成 SHA256SUMS。
+跨架构编译可在最后一行同时指定 `GOOS=linux GOARCH=arm64` 或 `GOARCH=amd64`。Windows 可运行 `./deploy/build.ps1` 构建两种 Linux 架构，再用 `python deploy/package.py` 打包并生成 SHA256SUMS。使用发布包时在解压目录操作，跳过构建，将下文的 `bin/homerunding` 替换为 `./homerunding`。
 
 ### 2. 初始化数据库和国内协议配置
 
@@ -78,6 +80,8 @@ mkdir -p "$D/data" "$D/releases/first"
 install -m 755 bin/homerunding "$D/releases/first/homerunding"
 install -m 600 .local/server.json .local/android.json "$D/data/"
 cp deploy/compose.yaml "$D/"
+mkdir -p "$D/deploy"
+cp deploy/backup.py deploy/grants.sql "$D/deploy/"
 cd "$D"
 printf 'LAN_IP=%s\nAPP_UID=%s\nAPP_GID=%s\nRELEASE=first\n' \
   "$LAN_IP" "$(id -u)" "$(id -g)" > .env
@@ -92,10 +96,32 @@ docker compose ps
 
 ## 运维与迁移
 
-- **排查**　检查 `docker compose ps`、`docker compose logs --tail 50` 和 `data/service.log`。容器健康检查只验证 HTTPS 页面，云端连接请核对面板同步时间。定期检查日志与数据库占用。
+- **排查**　检查 `docker compose ps` 和 `docker compose logs --tail 50`。Compose 日志每份约 5 MB，最多保留 3 份。直接启动时默认写入配置目录的 service.log，可用 `-stderr` 交给进程管理器。容器健康检查只验证 HTTPS 页面，云端连接请核对面板同步时间。
 - **升级**　备份数据库和 data 目录。将新二进制放入新的 releases 子目录，保留执行权限。修改 .env 的 RELEASE 后执行 `docker compose up -d`。回退时切回原目录并确认数据库兼容。
 - **迁移**　使用原数据库或恢复包含应用角色和权限的备份。安全复制 server.json 和 android.json，保留原加密密钥，按需修改数据库地址。换 IP 时重新生成 HTTPS 配置。先停旧实例再启新实例，避免重复采集和推送。
 - **隐私**　会话与 Bark 配置加密保存，设备和宠物历史存于数据库。请分别妥善保护配置和备份。提交问题前遮盖手机号、设备编号、密钥、推送链接及家庭信息。
+
+### 备份与恢复演练
+
+在 Compose 服务目录运行。示例使用名为 postgresql 的本机 PostgreSQL 容器，请按实际名称修改。外部数据库可省略 `--postgres-container postgresql`，使用本机 pg_dump 和有备份权限的 PG 环境配置。
+
+```sh
+. ./.env
+BIN="./releases/$RELEASE/homerunding"
+"$BIN" -config data -verify-store
+python3 deploy/backup.py --binary "$BIN" --postgres-container postgresql
+```
+
+需要 Python 3.11+、Docker 和足够容纳恢复后数据库的可用内存。脚本导出 ding schema，在无外部网络的临时 PostgreSQL 17 容器中恢复，使用应用角色检查权限、快照、会话和通知解密。验证成功后写入 `backups/<时间及随机后缀>/`，包含数据库文件和 SHA-256。不会轮询设备或发送推送。重验已有可信备份可执行 `python3 deploy/backup.py --binary "$BIN" --verify backups/目录名/homerunding.dump`。
+
+**数据库备份含私人记录，未整体加密。** 单独安全保管 data 目录中的配置、密钥和证书。丢失 server.json 中的 Key 会导致已保存会话和通知配置无法解密。请将备份和配置分别加密并异机保存。脚本按需运行，不自动清理历史备份。
+
+### 恢复到新主机
+
+1. 校验备份。在新的 PostgreSQL 实例上创建空库 homerunding 和登录角色 homerunding_app，通过 psql 的 `\password homerunding_app` 设置密码。
+2. 管理员运行 `pg_restore --exit-on-error --single-transaction --no-owner --no-acl -d homerunding /path/to/homerunding.dump`，再运行 `psql -v ON_ERROR_STOP=1 -d homerunding -f deploy/grants.sql`。不要向运行中的家庭库导入。
+3. 恢复原配置，更新 server.json 的 Database 连接地址和密码，保留 Key 与 DeviceID。密码含特殊字符时按 URL 编码。若 IP 变化，备份并移走原 remote.json、cert.pem 和 key.pem，重新执行初始化 HTTPS 命令并更新 .env。
+4. 运行 `-verify-store` 核对数量与解密结果。该命令不会检查云端令牌是否过期。停旧实例后启动新服务，检查同步时间。恢复旧备份后先核对最近的设备操作和通知，避免重复下发。
 
 ## 通知与家庭自动化
 

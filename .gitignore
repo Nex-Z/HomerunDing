@@ -19,6 +19,7 @@ bin/
 /tools/https.py
 /tools/index_apk.py
 /data/
+/backups/
 /releases/
 *.pem
 *.key

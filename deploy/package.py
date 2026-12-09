@@ -14,14 +14,19 @@ for arch, machine in [("amd64", 62), ("arm64", 183)]:
         raise ValueError(f"unexpected binary architecture: {arch}")
     bundle = binary.with_suffix(".tar.gz")
     with tarfile.open(bundle, "w:gz") as archive:
-        for src in [binary, root / "deploy/homerunding.service", root / "README.md"]:
-            name = "homerunding" if src == binary else src.name
+        files = {"homerunding": binary, "homerunding.service": root / "deploy/homerunding.service"}
+        for name in ["README.md", "schema.sql", "deploy/compose.yaml", "deploy/backup.py",
+                     "deploy/grants.sql", "tools/setup_db.py", "tools/android_profile.py"]:
+            files[name] = root / name
+        for name, src in files.items():
             info = archive.gettarinfo(str(src), arcname=name)
+            info.uid = info.gid = 0
+            info.uname = info.gname = ""
             info.mode = 0o755 if src == binary else 0o644
             with src.open("rb") as f:
                 archive.addfile(info, f)
     with tarfile.open(bundle) as archive:
-        assert archive.getnames() == ["homerunding", "homerunding.service", "README.md"]
+        assert archive.getnames() == list(files)
         assert archive.extractfile("homerunding").read() == binary.read_bytes()
     checks.append(hashlib.sha256(bundle.read_bytes()).hexdigest() + "  " + bundle.name)
 (out / "SHA256SUMS").write_text("\n".join(checks) + "\n", encoding="ascii", newline="\n")
