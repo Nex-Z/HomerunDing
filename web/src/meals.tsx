@@ -5,25 +5,27 @@ import { request } from "./details";
 type Meal = Device["Plan"][number];
 const days = Array.from("一二三四五六日");
 const repeat = (mask: number) =>
-  mask === 127
-    ? "每天"
-    : "周" + days.filter((_, i) => mask & (1 << i)).join("、");
+  !mask
+    ? "请选择日期"
+    : mask === 127
+      ? "每天"
+      : "周" + days.filter((_, i) => mask & (1 << i)).join("、");
 const describe = (m: Meal) =>
   m.Time +
   " · " +
-  m.Portions +
-  " 份 · " +
+  (m.Portions ? m.Portions + " 份 · " : "") +
   repeat(m.Mask) +
   (m.Enabled ? "" : " · 已关闭");
-function totals(rows: Meal[]) {
+function totals(rows: Meal[], clean: boolean) {
   const n = days.map((_, i) =>
     rows.reduce(
-      (sum, m) => sum + (m.Enabled && m.Mask & (1 << i) ? m.Portions : 0),
+      (sum, m) =>
+        sum + (m.Enabled && m.Mask & (1 << i) ? (clean ? 1 : m.Portions) : 0),
       0,
     ),
   );
   return n.every((x) => x === n[0]) ? (
-    "每天 " + n[0] + " 份"
+    "每天 " + n[0] + (clean ? " 次" : " 份")
   ) : (
     <span className="weekTotals">
       {n.map((x, i) => (
@@ -35,7 +37,15 @@ function totals(rows: Meal[]) {
     </span>
   );
 }
-export function Meals({ d, family }: { d: Device; family: string }) {
+export function Schedule({
+  d,
+  family,
+  clean,
+}: {
+  d: Device;
+  family: string;
+  clean: boolean;
+}) {
   const [draft, set] = useState<Meal[]>(),
     [base, start] = useState<Meal[]>([]),
     [busy, B] = useState(false),
@@ -65,7 +75,8 @@ export function Meals({ d, family }: { d: Device; family: string }) {
       await request("action", {
         family,
         subject: d.Serial,
-        action: "plan",
+        action: clean ? "cleanPlan" : "plan",
+        clear: clean && draft.length === 0,
         base,
         meals: draft,
         confirm: true,
@@ -81,29 +92,51 @@ export function Meals({ d, family }: { d: Device; family: string }) {
   }
   return (
     <details className="meals" open>
-      <summary>周期喂食计划 · {d.Plan.length} 条</summary>
+      <summary>
+        {clean ? "定时清理计划" : "周期喂食计划"} · {d.Plan.length} 条
+      </summary>
       {!draft ? (
         <>
+          {clean && !d.Plan.length && (
+            <div className="cleanIntro">
+              <span className="artwork boxArt" aria-hidden />
+              <div>
+                <strong>按固定时间清理</strong>
+                <p>
+                  可以按星期安排，最多设置 8
+                  条。这里的计划独立于猫咪离开后的自动清理。
+                </p>
+              </div>
+            </div>
+          )}
           <div className="planTools">
-            <b>{totals(d.Plan)}</b>{" "}
+            <b>
+              {clean && !d.Plan.length
+                ? "尚未设置定时清理"
+                : totals(d.Plan, clean)}
+            </b>{" "}
             {d.PlanEditable && (
               <Button
                 variant="outline"
                 onClick={() => {
                   X(0);
                   start(d.Plan);
-                  set(d.Plan);
+                  set(
+                    clean && !d.Plan.length
+                      ? [{ Time: "", Portions: 0, Mask: 127, Enabled: false }]
+                      : d.Plan,
+                  );
                   N("");
                 }}
               >
-                编辑计划
+                {clean && !d.Plan.length ? "创建计划" : "编辑计划"}
               </Button>
             )}
           </div>{" "}
           {d.Plan.map((m, i) => (
             <div className="detailLine" key={i}>
               <b>{m.Time}</b>
-              <span>{m.Portions} 份</span>
+              {!clean && <span>{m.Portions} 份</span>}
               <small>
                 {repeat(m.Mask)}{" "}
                 <em className={m.Enabled ? "on" : ""}>
@@ -115,7 +148,11 @@ export function Meals({ d, family }: { d: Device; family: string }) {
         </>
       ) : (
         <>
-          <p>按设备当地时间重复执行。单次喂食计划请在霍曼 App 管理。</p>
+          <p>
+            按设备当地时间重复执行。
+            {clean && "新增时默认关闭，开启后才会执行。"}单次
+            {clean ? "清理" : "喂食"}计划请在霍曼 App 管理。
+          </p>
           <fieldset disabled={busy}>
             {draft.map((m, i) => (
               <div key={i} className="mealRow">
@@ -125,31 +162,40 @@ export function Meals({ d, family }: { d: Device; family: string }) {
                   onClick={() => X(expanded === i ? -1 : i)}
                 >
                   <b>
-                    {m.Time || "选择时间"} · {m.Portions} 份
+                    {m.Time || "选择时间"}
+                    {!clean && " · " + m.Portions + " 份"}
                   </b>
                   <span>
                     {repeat(m.Mask)} · {m.Enabled ? "开启" : "关闭"}
                   </span>
                 </button>
                 <div hidden={expanded !== i}>
-                  <div className="mealInputs">
+                  <div
+                    className={clean ? "mealInputs cleanInputs" : "mealInputs"}
+                  >
                     <input
-                      aria-label={"第" + (i + 1) + "餐时间"}
+                      aria-label={
+                        "第" + (i + 1) + (clean ? "条清理时间" : "餐时间")
+                      }
                       type="time"
                       value={m.Time}
                       onChange={(e) => update(i, { Time: e.target.value })}
                     />
-                    <select
-                      aria-label={"第" + (i + 1) + "餐份数"}
-                      value={m.Portions}
-                      onChange={(e) => update(i, { Portions: +e.target.value })}
-                    >
-                      {Array.from({ length: 8 }, (_, j) => (
-                        <option value={j + 1} key={j}>
-                          {j + 1} 份
-                        </option>
-                      ))}
-                    </select>
+                    {!clean && (
+                      <select
+                        aria-label={"第" + (i + 1) + "餐份数"}
+                        value={m.Portions}
+                        onChange={(e) =>
+                          update(i, { Portions: +e.target.value })
+                        }
+                      >
+                        {Array.from({ length: 8 }, (_, j) => (
+                          <option value={j + 1} key={j}>
+                            {j + 1} 份
+                          </option>
+                        ))}
+                      </select>
+                    )}
                     <button
                       aria-pressed={m.Enabled}
                       onClick={() => update(i, { Enabled: !m.Enabled })}
@@ -157,7 +203,7 @@ export function Meals({ d, family }: { d: Device; family: string }) {
                       {m.Enabled ? "开启" : "关闭"}
                     </button>
                     <button
-                      disabled={draft.length === 1}
+                      disabled={!clean && draft.length === 1}
                       onClick={() => set(draft.filter((_, j) => j !== i))}
                     >
                       移除
@@ -166,7 +212,9 @@ export function Meals({ d, family }: { d: Device; family: string }) {
                   <div
                     className="weekDays"
                     role="group"
-                    aria-label={"第" + (i + 1) + "餐重复日期"}
+                    aria-label={
+                      "第" + (i + 1) + (clean ? "条清理重复日期" : "餐重复日期")
+                    }
                   >
                     {days.map((day, j) => (
                       <button
@@ -185,19 +233,25 @@ export function Meals({ d, family }: { d: Device; family: string }) {
             <div className="filters">
               <Button
                 variant="outline"
-                disabled={draft.length >= 16}
+                disabled={draft.length >= (clean ? 8 : 16)}
                 onClick={() => {
                   X(draft.length);
                   set([
                     ...draft,
-                    { Time: "", Portions: 1, Mask: 127, Enabled: true },
+                    {
+                      Time: "",
+                      Portions: clean ? 0 : 1,
+                      Mask: 127,
+                      Enabled: !clean,
+                    },
                   ]);
                 }}
               >
-                添加餐次
+                {clean ? "添加清理时间" : "添加餐次"}
               </Button>
               <Button
                 variant="ghost"
+                disabled={!draft.length}
                 onClick={() =>
                   set(
                     draft.map((m) => ({
@@ -207,10 +261,12 @@ export function Meals({ d, family }: { d: Device; family: string }) {
                   )
                 }
               >
-                {draft.every((m) => m.Enabled) ? "全部关闭" : "全部开启"}
+                {draft.length > 0 && draft.every((m) => m.Enabled)
+                  ? "全部关闭"
+                  : "全部开启"}
               </Button>
             </div>
-            <p>{totals(draft)}</p>
+            <p>{totals(draft, clean)}</p>
             {invalid && (
               <p className="warn">
                 请填写时间，至少选择一天，避免同一天重复时间。
@@ -243,7 +299,7 @@ export function Meals({ d, family }: { d: Device; family: string }) {
           </fieldset>
           <dialog ref={dialog} aria-label="核对周期计划">
             <div className="dialogHead">
-              <span className="artwork feedArt" />
+              <span className={clean ? "artwork boxArt" : "artwork feedArt"} />
               <div>
                 <small>{d.Name}</small>
                 <h3>核对周期计划</h3>
@@ -263,17 +319,32 @@ export function Meals({ d, family }: { d: Device; family: string }) {
                   写入 · {describe(m)}
                 </p>
               ))}
-            <div className="planTotal">调整后每天的份数 {totals(draft)}</div>
+            <div className="planTotal">
+              调整后每天的{clean ? "次数" : "份数"} {totals(draft, clean)}
+            </div>
             {!draft.some((m) => m.Enabled) && (
-              <p className="warn">所有周期喂食都将停止。</p>
+              <p className="warn">
+                {clean
+                  ? draft.length
+                    ? "全部定时清理将暂停，自动清理设置不变。"
+                    : "将删除全部周期清理计划，自动清理设置不变。"
+                  : "所有周期喂食都将停止。"}
+              </p>
             )}
-            <p>保存会直接修改设备。请核对时间、份数和重复日期。</p>
+            <p>
+              保存会直接修改设备。
+              {clean
+                ? "请核对时间和重复日期，并确认猫咪已离开。"
+                : "请核对时间、份数和重复日期。"}
+            </p>
             <div className="filters">
               <Button variant="outline" onClick={() => dialog.current?.close()}>
                 返回修改
               </Button>
               <Button disabled={busy || stale || invalid} onClick={save}>
-                确认保存到设备
+                {clean && !draft.length
+                  ? "确认删除全部周期计划"
+                  : "确认保存到设备"}
               </Button>
             </div>
           </dialog>

@@ -33,6 +33,7 @@ const labels: Record<string, string> = {
   fill: "补砂",
   feed: "立即喂食",
   plan: "修改喂食计划",
+  cleanPlan: "修改定时清理计划",
   interval: "调整清理间隔",
   nightWindow: "调整夜间时段",
 };

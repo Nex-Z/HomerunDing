@@ -151,6 +151,32 @@ async function main() {
             await p.locator(".dayStrip button").nth(5).click();
             await p.waitForSelector(".sourceNote");
             await check("events");
+            await click("清理计划");
+            await check("cleanPlan");
+            const create = p.getByRole("button", { name: "创建计划" });
+            if (await create.count()) {
+              await create.click();
+
+              const row = p.locator(".cleanInputs").first();
+              await row.locator("input").fill("09:12");
+              assert.equal(
+                await row
+                  .locator("button[aria-pressed]")
+                  .getAttribute("aria-pressed"),
+                "false",
+              );
+              await row.locator("button[aria-pressed]").click();
+              await p.locator(".weekDays button").last().click();
+              await check("cleanEdit");
+              await click("核对修改");
+              await check("dialogCleanPlan");
+              await click("返回修改");
+              await row.getByText("移除").click();
+              assert(
+                await p.getByText("核对修改", { exact: true }).isDisabled(),
+              );
+              await click("取消编辑");
+            }
           }
           await click("操作日志");
           await p.waitForSelector(".logList");

@@ -1,6 +1,6 @@
 import { CareRow } from "./care";
 import { Confirm } from "./confirm";
-import { Meals } from "./meals";
+import { Schedule } from "./meals";
 import { useState, useEffect } from "react";
 import {
   House,
@@ -81,6 +81,8 @@ function DeviceView({
   );
   const sections: Record<string, string> = { overview: "概览" };
   if (feed) sections.plan = "喂食计划";
+  else if (box && d.Product === "10" && d.ModelID === "18")
+    sections.plan = "清理计划";
   sections.care = "维护";
   sections.settings = "设置";
   const switches = {
@@ -291,12 +293,17 @@ function DeviceView({
                   <Reports family={f.ID} subject={d.Serial} box={box} />
                 </>
               )}
-              {feed && (
+              {sections.plan && (
                 <div hidden={tab !== "plan"}>
-                  {d.Plan?.length ? (
-                    <Meals d={d} family={f.ID} />
+                  {d.Plan?.length ||
+                  (box && d.PlanEditable && Array.isArray(d.Plan)) ? (
+                    <Schedule clean={!!box} d={d} family={f.ID} />
                   ) : (
-                    <Empty>暂无可读取的周期计划</Empty>
+                    <Empty>
+                      {box
+                        ? "暂时无法完整核对定时清理计划，请在官方 App 查看。"
+                        : "暂无可读取的周期计划"}
+                    </Empty>
                   )}
                 </div>
               )}

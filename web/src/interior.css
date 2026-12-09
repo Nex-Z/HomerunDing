@@ -1342,3 +1342,36 @@
   background: #e8f3ee;
   color: #234e42;
 }
+.cleanIntro {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  background: #eaf4ed;
+  padding: 18px;
+  border-radius: 18px;
+  line-height: 1.65;
+  margin: 18px 0;
+}
+.cleanIntro .boxArt {
+  width: 72px;
+  height: 72px;
+  flex: none;
+}
+.cleanIntro strong {
+  color: #234e42;
+  font-size: 17px;
+}
+.cleanIntro p {
+  font-size: 14px;
+  color: #465e53;
+  margin: 4px 0 0;
+}
+.cleanInputs input {
+  flex: 1;
+}
+@media (max-width: 365px) {
+  .cleanIntro {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+}

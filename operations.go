@@ -11,6 +11,7 @@ import (
 )
 
 type input struct {
+	Clear                                                                  bool
 	Sensor                                                                 cloud.SensorEdit
 	Interval                                                               cloud.IntervalEdit
 	Care                                                                   cloud.CareEdit
@@ -166,6 +167,8 @@ func (a *app) act(ctx context.Context, b input) error {
 		e = a.c.ChangeInterval(ctx, a.token, d, b.Interval)
 	} else if b.Action == "nightWindow" {
 		e = a.c.ChangeNight(ctx, a.token, d, b.Night)
+	} else if b.Action == "cleanPlan" {
+		e = a.c.ReplaceCleanPlan(ctx, a.token, d, b.Base, b.Meals, b.Clear)
 	} else if b.Action == "plan" {
 		e = a.c.ReplacePlan(ctx, a.token, d, b.Base, b.Meals)
 	} else {

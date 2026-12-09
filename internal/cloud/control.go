@@ -66,8 +66,12 @@ func (c *Client) Preflight(ctx context.Context, t string, d Device, action strin
 		if _, ok := nightOffset(d, "UTC+08:00"); !ok || n != 0 {
 			return errors.New("不支持修改夜间时段")
 		}
+	} else if action == "cleanPlan" {
+		if !domesticCS106(d) || !d.PlanEditable || n != 0 {
+			return errors.New("清理计划暂不可编辑")
+		}
 	} else if action == "plan" {
-		if !d.PlanEditable || n != 0 {
+		if !d.IsFeeder() || !d.PlanEditable || n != 0 {
 			return errors.New("该设备不支持修改计划")
 		}
 	} else if _, e := command(d, action, n); e != nil && (setting == "" || n != 0) {
@@ -117,7 +121,7 @@ func (c *Client) Preflight(ctx context.Context, t string, d Device, action strin
 		}
 		return errors.New("设备存在异常，请先在官方 App 检查处理")
 	}
-	if action == "clean" || action == "fill" || action == "sensor" {
+	if action == "clean" || action == "fill" || action == "sensor" || action == "cleanPlan" {
 		var state struct {
 			Online *bool `json:"online_status"`
 			Inside *bool `json:"cat_inside"`
