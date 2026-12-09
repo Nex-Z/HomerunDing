@@ -39,6 +39,10 @@ __pycache__/
 *.png
 !web/public/cats.png
 !web/public/home.png
+!docs/preview/home.png
+!docs/preview/box.png
+!docs/preview/feed.png
+!docs/preview/pet.png
 *.p12
 *.pfx
 *.har

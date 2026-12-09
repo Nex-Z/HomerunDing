@@ -24,20 +24,21 @@ import (
 var assets embed.FS
 
 type app struct {
-	checkExpiry         bool
-	maxAge              time.Duration
-	pendingPhone, scene string
-	expires             time.Time
-	updates             updates
-	cursor              int
-	mu                  sync.Mutex
-	db                  *pgxpool.Pool
-	c                   *cloud.Client
-	box                 cipher.AEAD
-	token               string
-	snapshot            *cloud.Snapshot
-	problem             string
-	nextSMS             time.Time
+	checkExpiry                   bool
+	maxAge                        time.Duration
+	pendingPhone, scene           string
+	expires                       time.Time
+	updates                       updates
+	cursor                        int
+	regularCursor, backfillCursor int
+	mu                            sync.Mutex
+	db                            *pgxpool.Pool
+	c                             *cloud.Client
+	box                           cipher.AEAD
+	token                         string
+	snapshot                      *cloud.Snapshot
+	problem                       string
+	nextSMS                       time.Time
 }
 
 func read(path string, v any) {
@@ -255,6 +256,7 @@ func (a *app) api(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 			a.enrichTimeline(ctx, b, &result)
+			a.markRecordedDays(ctx, b, &result)
 			json.NewEncoder(w).Encode(result)
 			return
 		case "/api/command-evidence":

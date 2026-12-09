@@ -17,6 +17,7 @@ for arch, machine in [("amd64", 62), ("arm64", 183)]:
     with tarfile.open(bundle, "w:gz") as archive:
         files = {"homerunding": binary, "homerunding.service": root / "deploy/homerunding.service"}
         for name in ["README.md", "web/public/home.png", "schema.sql", "deploy/homerunding.service",
+                     "docs/preview/home.png", "docs/preview/box.png", "docs/preview/feed.png", "docs/preview/pet.png",
                      "deploy/compose.yaml", "deploy/backup.py",
                      "deploy/grants.sql", "tools/setup_db.py", "tools/android_profile.py"]:
             files[name] = root / name

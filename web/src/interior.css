@@ -1735,3 +1735,21 @@
 .logList .reviewBody [role="alert"] {
   color: #973820;
 }
+
+.dayStrip:has(.recordedDay) button::after {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  margin: 4px auto 0;
+}
+.dayStrip .recordedDay::after {
+  background: var(--ink);
+}
+.dayKey {
+  display: block;
+  margin: -10px 0 18px;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.6;
+}

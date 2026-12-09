@@ -22,7 +22,12 @@ type Row = {
   Value: number | null;
   Seconds?: number | null;
 };
-type Report = { At: string; Rows: Row[]; Warning: string };
+type Report = {
+  At: string;
+  Rows: Row[];
+  Warning: string;
+  RecordedDays?: string[];
+};
 type Target = { family: string; subject: string };
 const localDay = (at: Date) =>
   new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Shanghai" }).format(at);
@@ -61,7 +66,15 @@ export function Empty({ children }: { children: React.ReactNode }) {
     </div>
   );
 }
-function Calendar({ date, set }: { date: string; set: (s: string) => void }) {
+function Calendar({
+  date,
+  set,
+  recorded = [],
+}: {
+  date: string;
+  set: (s: string) => void;
+  recorded?: string[];
+}) {
   const end = date > shift(today(), -3) ? today() : shift(date, 3);
   return (
     <>
@@ -99,6 +112,10 @@ function Calendar({ date, set }: { date: string; set: (s: string) => void }) {
           <button
             key={d}
             aria-label={d}
+            aria-description={
+              recorded.includes(d) ? "本地已保存动态" : undefined
+            }
+            className={recorded.includes(d) ? "recordedDay" : undefined}
             aria-pressed={d === date}
             onClick={() => set(d)}
           >
@@ -107,6 +124,11 @@ function Calendar({ date, set }: { date: string; set: (s: string) => void }) {
           </button>
         ))}
       </div>
+      {recorded.some((d) => d <= end && d >= shift(end, -6)) && (
+        <small className="dayKey">
+          圆点表示本地已保存动态，其他日期也可点开查询。
+        </small>
+      )}
     </>
   );
 }
@@ -385,7 +407,7 @@ export function Reports({
       </div>
       <Choice items={items} value={metric} set={M} label="统计指标" />
       {timeline ? (
-        <Calendar date={date} set={D} />
+        <Calendar date={date} set={D} recorded={data?.RecordedDays} />
       ) : (
         <Choice
           label="统计周期"

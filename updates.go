@@ -62,7 +62,7 @@ func (a *app) stream(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-// Rotate through current and previous days plus pet rollups, one query per cycle.
+// Keep today's device cadence while filling older gaps one cloud query at a time.
 func (a *app) archive() {
 	if a.snapshot == nil || a.problem != "" {
 		return
@@ -91,17 +91,21 @@ func (a *app) archive() {
 	}
 	// Give current device timelines every other slot so a growing pet list
 	// does not displace today's events from the short cloud window.
-	b := jobs[a.cursor%len(jobs)]
-	if len(live) > 0 {
-		if a.cursor%2 == 0 {
-			b = live[(a.cursor/2)%len(live)]
-		} else {
-			b = jobs[(a.cursor/2)%len(jobs)]
+	ctx, cancel := context.WithTimeout(context.Background(), 18*time.Second)
+	defer cancel()
+	var b input
+	if len(live) > 0 && a.cursor%2 == 0 {
+		b = live[(a.cursor/2)%len(live)]
+	} else {
+		if a.cursor%4 == 3 {
+			b = a.nextMissingDay(ctx, today)
+		}
+		if b.Metric == "" {
+			b = jobs[a.regularCursor%len(jobs)]
+			a.regularCursor++
 		}
 	}
 	a.cursor++
-	ctx, cancel := context.WithTimeout(context.Background(), 18*time.Second)
-	defer cancel()
 	result, err := a.report(ctx, b)
 	if err != nil || result.Warning != "" {
 		log.Print("历史同步未完成 ", b.Metric)

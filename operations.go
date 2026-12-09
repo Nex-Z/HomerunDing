@@ -53,9 +53,10 @@ func (a *app) lookup(b input) (cloud.Device, bool) {
 }
 
 type report struct {
-	At      time.Time
-	Rows    json.RawMessage
-	Warning string
+	RecordedDays []string `json:",omitempty"`
+	At           time.Time
+	Rows         json.RawMessage
+	Warning      string
 }
 
 func (a *app) report(ctx context.Context, b input) (report, error) {
