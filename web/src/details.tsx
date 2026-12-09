@@ -6,6 +6,9 @@ import {
   Minus,
   Settings2,
   History,
+  ShieldCheck,
+  TriangleAlert,
+  RefreshCw,
 } from "lucide-react";
 import { useState, useRef } from "react";
 import { Button } from "./components/ui/button";
@@ -62,6 +65,10 @@ export function Actions({
   name: string;
 } & Target) {
   const dialog = useRef<HTMLDialogElement>(null);
+  const sequence = useRef(0);
+  const [check, setCheck] = useState<{ target: string; error: string } | null>(
+    null,
+  );
   const [action, A] = useState(""),
     [n, N] = useState(1),
     [busy, B] = useState(false),
@@ -69,6 +76,25 @@ export function Actions({
     [logs, L] = useState<Log[]>();
   const portions = action === "feed" || action === "fill";
   const setting = /On$|Off$/.test(action);
+  const target = (x: string) => JSON.stringify([family, subject, x]);
+  const checked = check?.target === target(action);
+  async function inspect(x: string) {
+    const id = ++sequence.current;
+    setCheck(null);
+    try {
+      const result = await request<{ ready: boolean }>("check-action", {
+        family,
+        subject,
+        action: x,
+        portions: x === "clean" ? 0 : 1,
+      });
+      if (!result.ready) throw Error("暂时无法确认设备状态");
+      if (id === sequence.current) setCheck({ target: target(x), error: "" });
+    } catch (e) {
+      if (id === sequence.current)
+        setCheck({ target: target(x), error: msg(e) });
+    }
+  }
   async function history() {
     try {
       L(await request<Log[]>("commands", { family, subject }));
@@ -77,7 +103,7 @@ export function Actions({
     }
   }
   async function send() {
-    if (busy) return;
+    if (busy || (!setting && (!checked || check?.error))) return;
     B(true);
     S("");
     dialog.current?.close();
@@ -112,6 +138,7 @@ export function Actions({
             onClick={() => {
               A(x);
               N(1);
+              void inspect(x);
               dialog.current?.showModal();
             }}
           >
@@ -155,7 +182,15 @@ export function Actions({
                 {labels[x.Action]} {x.Portions ? x.Portions + " 份" : ""}
                 <small>{new Date(x.At).toLocaleString()}</small>
               </div>
-              {x.Outcome === "accepted" ? "已受理" : "结果未知"}
+              <span className={"commandState " + x.Outcome}>
+                {x.Outcome === "verified"
+                  ? "回读一致"
+                  : x.Outcome === "not_sent"
+                    ? "未下发"
+                    : x.Outcome === "accepted"
+                      ? "已受理 · 待核对"
+                      : "结果未知"}
+              </span>
             </div>
           ))}
         </section>
@@ -206,7 +241,15 @@ export function Actions({
           {children}
         </div>
       )}
-      <dialog ref={dialog} aria-label={labels[action]} className="confirmSheet">
+      <dialog
+        ref={dialog}
+        aria-label={labels[action]}
+        className="confirmSheet"
+        onClose={() => {
+          sequence.current++;
+          setCheck(null);
+        }}
+      >
         <div className="dialogHead">
           <span
             className={
@@ -238,19 +281,58 @@ export function Actions({
             </button>
           </div>
         )}
+        {!setting && (
+          <div
+            className={
+              "deviceCheck " +
+              (!checked ? "pending" : check?.error ? "blocked" : "ready")
+            }
+            role="status"
+          >
+            {!checked ? (
+              <RefreshCw />
+            ) : check?.error ? (
+              <TriangleAlert />
+            ) : (
+              <ShieldCheck />
+            )}
+            <div>
+              <b>
+                {!checked
+                  ? "正在核对设备状态"
+                  : check?.error
+                    ? "暂不能执行"
+                    : "设备状态已核对"}
+              </b>
+              <small>
+                {!checked
+                  ? "正在读取霍曼云端数据"
+                  : check?.error || "发送前会再次检查。云端状态可能有延迟。"}
+              </small>
+            </div>
+            {checked && check?.error && (
+              <button type="button" onClick={() => void inspect(action)}>
+                重新检查
+              </button>
+            )}
+          </div>
+        )}
         <p>
           {setting
             ? "请确认修改设备设置。"
             : action === "feed"
               ? "请核对今日喂食量及下一次计划。"
               : "请确认猫咪已离开，设备周围安全。"}
-          操作会立即发送。
+          {setting ? "确认后会回读设置。" : "请以现场情况为准。"}
         </p>
         <div className="filters">
           <Button variant="outline" onClick={() => dialog.current?.close()}>
             取消
           </Button>
-          <Button disabled={busy} onClick={() => void send()}>
+          <Button
+            disabled={busy || (!setting && (!checked || !!check?.error))}
+            onClick={() => void send()}
+          >
             确认{labels[action]}
             {portions ? " " + n + " 份" : ""}
           </Button>

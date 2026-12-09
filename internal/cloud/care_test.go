@@ -48,8 +48,11 @@ func TestJamPreflight(t *testing.T) {
 				return `{"code":200,"data":{"status":"1"}}`
 			case "/devices/control":
 				var h params
-				if json.Unmarshal([]byte(p["headers"].(string)), &h) != nil || h["propIdentifier"] != "DeviceJamStatus" || p["method"] != "GET" {
+				if json.Unmarshal([]byte(p["headers"].(string)), &h) != nil || p["method"] != "GET" {
 					t.Error("unexpected request")
+				}
+				if h["propIdentifier"] == "OutPutSensorStatus" {
+					return `{"code":200,"data":{"meta":{"code":200},"data":"Normal"}}`
 				}
 				return `{"code":200,"data":{"meta":{"code":200},"data":` + v + `}}`
 			case "/devicesExceptionStatus/list":

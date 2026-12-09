@@ -74,16 +74,14 @@ func (c *Client) changeSetting(ctx context.Context, t string, d Device, action s
 		return nil
 	}
 	var r envelope
-	if e = c.post(ctx, "devices/control", t, property(d, name, "PUT", body), &r); e != nil {
-		return e
-	}
-	if !r.ok() {
-		return errors.New("设置未确认")
+	if e = c.post(ctx, "devices/control", t, property(d, name, "PUT", body), &r); e != nil || !r.ok() {
+		return ErrUncertain
 	}
 	v, e := c.prop(ctx, t, d, name)
 	got, ok := switchValue(v)
-	if e != nil || !ok || got != on {
-		return errors.New("设备尚未确认新设置")
+	actual, shapeErr := settingBody(name, v, got)
+	if e != nil || !ok || shapeErr != nil || actual != body {
+		return ErrUncertain
 	}
 	return nil
 }

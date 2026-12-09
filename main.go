@@ -244,6 +244,13 @@ func (a *app) api(w http.ResponseWriter, r *http.Request) {
 				fail(400, e.Error())
 			}
 			return
+		case "/api/check-action":
+			if _, e := a.checkAction(ctx, b); e != nil {
+				fail(409, e.Error())
+				return
+			}
+			json.NewEncoder(w).Encode(map[string]bool{"ready": true})
+			return
 		case "/api/action":
 			if e := a.act(ctx, b); e != nil {
 				fail(409, e.Error())

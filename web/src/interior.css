@@ -1118,3 +1118,46 @@
 .shell .eventWarning b {
   color: #8b3d0b;
 }
+
+.confirmSheet .deviceCheck {
+  display: grid;
+  grid-template-columns: 22px minmax(0, 1fr);
+  gap: 8px 10px;
+  align-items: start;
+  margin: 16px 0;
+  padding: 14px;
+  border-radius: 16px;
+  color: #514944;
+  background: #f6f3ee;
+  line-height: 1.5;
+}
+.deviceCheck.ready,
+.commandState.verified {
+  color: #165e4c;
+  background: #e8f5ee;
+}
+.deviceCheck.blocked,
+.commandState.unknown {
+  color: #843b13;
+  background: #fff0df;
+}
+.deviceCheck small {
+  display: block;
+  color: inherit;
+  margin-top: 4px;
+  font-size: 14px;
+}
+.deviceCheck button {
+  grid-column: 2;
+  justify-self: start;
+  min-height: 44px;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+  font-weight: 600;
+}
+.commandState {
+  padding: 5px 10px;
+  border-radius: 12px;
+  background: #f5f1eb;
+  font-size: 13px;
+}

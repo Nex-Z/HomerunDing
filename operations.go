@@ -99,15 +99,22 @@ func (a *app) report(ctx context.Context, b input) (report, error) {
 	}
 	return r, nil
 }
-func (a *app) act(ctx context.Context, b input) error {
+func (a *app) checkAction(ctx context.Context, b input) (cloud.Device, error) {
 	d, ok := a.lookup(b)
-	if !ok || d.Serial == "" || !b.Confirm || b.RequestID == "" {
-		return errors.New("请重新选择设备并确认操作")
+	if !ok || d.Serial == "" || b.Metric != "" {
+		return d, errors.New("请重新选择设备并确认操作")
 	}
 	if time.Since(a.snapshot.At) > 2*time.Minute || a.problem != "" {
-		return errors.New("请先刷新设备状态")
+		return d, errors.New("请先刷新设备状态")
 	}
-	if e := a.c.Preflight(ctx, a.token, d, b.Action, b.Portions); e != nil {
+	return d, a.c.Preflight(ctx, a.token, d, b.Action, b.Portions)
+}
+func (a *app) act(ctx context.Context, b input) error {
+	if !b.Confirm || b.RequestID == "" {
+		return errors.New("请重新选择设备并确认操作")
+	}
+	d, e := a.checkAction(ctx, b)
+	if e != nil {
 		return e
 	}
 	// Reserve before sending. A crash or network timeout must never replay a physical action.
@@ -124,16 +131,34 @@ func (a *app) act(ctx context.Context, b input) error {
 		return errors.New("操作未发送，请检查是否重复提交或在一分钟内操作过该设备")
 	}
 	if b.Action == "plan" {
-		if e = a.c.ReplacePlan(ctx, a.token, d, b.Base, b.Meals); e != nil {
-			return e
-		}
-	} else if e = a.c.Act(ctx, a.token, d, b.Action, b.Portions); e != nil {
-		return errors.New("执行结果未知，请先核对设备和时间线，勿重复操作")
+		e = a.c.ReplacePlan(ctx, a.token, d, b.Base, b.Meals)
+	} else {
+		e = a.c.Act(ctx, a.token, d, b.Action, b.Portions)
 	}
-	if _, e = a.db.Exec(ctx, "update ding.commands set outcome='accepted' where request_id=$1", b.RequestID); e != nil {
-		return errors.New("云端已受理，本地记录更新失败，请勿重复操作")
+	outcome := commandOutcome(b.Action, e)
+	if outcome == "unknown" {
+		return e
 	}
-	return nil
+	// A browser disconnect must not prevent recording an already known result.
+	save, cancel := context.WithTimeout(context.WithoutCancel(ctx), 3*time.Second)
+	defer cancel()
+	if _, err := a.db.Exec(save, "update ding.commands set outcome=$2 where request_id=$1", b.RequestID, outcome); err != nil {
+		return errors.New("操作日志更新失败，请先核对设备，勿重复操作")
+	}
+	return e
+}
+func commandOutcome(action string, err error) string {
+	if errors.Is(err, cloud.ErrUncertain) {
+		return "unknown"
+	}
+	if err != nil {
+		return "not_sent"
+	}
+	switch action {
+	case "clean", "fill", "feed":
+		return "accepted"
+	}
+	return "verified"
 }
 func (a *app) commands(ctx context.Context, b input, w http.ResponseWriter) error {
 	d, ok := a.lookup(b)
@@ -166,7 +191,7 @@ func (a *app) commands(ctx context.Context, b input, w http.ResponseWriter) erro
 }
 
 const reserveCommand = `insert into ding.commands(request_id,device,action,portions)
- select $1,$2,$3,$4 where not exists(select 1 from ding.commands where device=$2 and sent_at>now()-interval '60 seconds') on conflict do nothing`
+   select $1,$2,$3,$4 where not exists(select 1 from ding.commands where device=$2 and outcome<>'not_sent' and sent_at>now()-interval '60 seconds') on conflict do nothing`
 
 func mergeEvents(current, previous []cloud.Event) []cloud.Event {
 	seen := map[string]bool{}

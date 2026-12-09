@@ -77,3 +77,19 @@ func TestStoreRollback(t *testing.T) {
 		t.Fatal(e)
 	}
 }
+
+func TestCommandOutcome(t *testing.T) {
+	for _, tc := range []struct {
+		action string
+		err    error
+		want   string
+	}{
+		{"plan", nil, "verified"}, {"nightOff", nil, "verified"}, {"feed", nil, "accepted"},
+		{"clean", cloud.ErrUncertain, "unknown"}, {"plan", cloud.ErrUncertain, "unknown"},
+		{"plan", context.Canceled, "not_sent"},
+	} {
+		if got := commandOutcome(tc.action, tc.err); got != tc.want {
+			t.Errorf("%s got %s", tc.action, got)
+		}
+	}
+}

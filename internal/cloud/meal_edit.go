@@ -75,7 +75,7 @@ func (c *Client) ReplacePlan(ctx context.Context, t string, d Device, base, next
 	body, _ := json.Marshal(after)
 	var result envelope
 	e = c.post(ctx, "devices/control", t, property(d, "MealPlan", "PUT", string(body)), &result)
-	uncertain := errors.New("计划写入结果未知，请在官方 App 核对，勿重复提交")
+	uncertain := ErrUncertain
 	if e != nil || !result.ok() {
 		return uncertain
 	}

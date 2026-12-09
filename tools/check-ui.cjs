@@ -19,6 +19,7 @@ async function main() {
         if (
           r.method() === "GET" ||
           path === "/api/commands" ||
+          path === "/api/check-action" ||
           path === "/api/report" ||
           (path === "/api/bark" && r.postDataJSON()?.action === "read")
         )
@@ -100,6 +101,18 @@ async function main() {
       await check();
       for (const btn of await p.locator(".machineBody>.filters button").all()) {
         await btn.click();
+        const status = p.locator("dialog[open] .deviceCheck:not(.pending)");
+        await status.waitFor({ timeout: 35000 });
+        const blocked = await status.evaluate((el) =>
+          el.classList.contains("blocked"),
+        );
+        assert.equal(
+          await p
+            .locator("dialog[open]")
+            .getByRole("button", { name: /^确认/ })
+            .isDisabled(),
+          blocked,
+        );
         await check("dialog" + (await btn.innerText()));
         await p.locator("dialog[open]").getByText("取消").click();
       }
