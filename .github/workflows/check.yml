@@ -40,6 +40,18 @@ jobs:
           python3 -m py_compile deploy/backup.py tools/setup_db.py tools/android_profile.py
           python3 deploy/package.py
           (cd bin && sha256sum -c SHA256SUMS)
+      - name: Smoke test the documented binary installation
+        working-directory: bin
+        run: |
+          awk '/^\*\*使用下载包\*\*/ { section=1 }
+               section && /^\x60\x60\x60sh$/ { code=1; next }
+               code && /^\x60\x60\x60$/ { exit }
+               code { print }' ../README.md > "$RUNNER_TEMP/install.sh"
+          source "$RUNNER_TEMP/install.sh"
+          test -x "$PANEL_BIN"
+          "$PANEL_BIN" -help
+          test -s deploy/grants.sql
+          test -s tools/android_profile.py
       - uses: actions/upload-artifact@v4
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         with:

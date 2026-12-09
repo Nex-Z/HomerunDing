@@ -1,6 +1,7 @@
 """Package only the public deployment files. Run after build.ps1."""
 from pathlib import Path
 import hashlib
+import re
 import tarfile
 
 root = Path(__file__).resolve().parents[1]
@@ -15,7 +16,8 @@ for arch, machine in [("amd64", 62), ("arm64", 183)]:
     bundle = binary.with_suffix(".tar.gz")
     with tarfile.open(bundle, "w:gz") as archive:
         files = {"homerunding": binary, "homerunding.service": root / "deploy/homerunding.service"}
-        for name in ["README.md", "schema.sql", "deploy/compose.yaml", "deploy/backup.py",
+        for name in ["README.md", "web/public/home.png", "schema.sql", "deploy/homerunding.service",
+                     "deploy/compose.yaml", "deploy/backup.py",
                      "deploy/grants.sql", "tools/setup_db.py", "tools/android_profile.py"]:
             files[name] = root / name
         for name, src in files.items():
@@ -28,5 +30,9 @@ for arch, machine in [("amd64", 62), ("arm64", 183)]:
     with tarfile.open(bundle) as archive:
         assert archive.getnames() == list(files)
         assert archive.extractfile("homerunding").read() == binary.read_bytes()
+        readme = archive.extractfile("README.md").read().decode("utf-8")
+        for link in re.findall(r'(?:src="|\]\()([^")]+)', readme):
+            if not link.startswith(("https://", "http://", "#")) and link not in files:
+                raise ValueError(f"README references missing file: {link}")
     checks.append(hashlib.sha256(bundle.read_bytes()).hexdigest() + "  " + bundle.name)
 (out / "SHA256SUMS").write_text("\n".join(checks) + "\n", encoding="ascii", newline="\n")

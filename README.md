@@ -8,6 +8,8 @@ Go 将 React、Tailwind CSS 页面和插画嵌入一个可执行文件。历史�
 
 **非官方项目，处于实机联调阶段。** 已验证国内手机号验证码登录、两类设备读取、多宠物档案和 Bark 到达手机。密码登录及实际投喂、清理、计划修改仍待实机确认。请在设备旁核对执行结果，超时后避免重复下发。
 
+[首次部署](#第一次部署) · [操作检查](#操作前检查与日志) · [备份与迁移](#运维与迁移) · [Bark 与家庭自动化](#通知与家庭自动化) · [开发验证](#开发与验证)
+
 ## 能看到什么
 
 | 页面 | 内容 |
@@ -47,7 +49,25 @@ CS106 的「设置 → 清理间隔」支持 1 至 60 分钟。30 分钟为默�
 
 以下命令在 Linux 项目根目录执行。准备 Go 1.26.2 或更新版本、Node.js 24、Python 3.11+、PostgreSQL（实测 17）和客户端工具。只运行编译好的程序时无需 Go 和 Node.js。
 
-### 1. 构建单文件程序
+### 1. 准备单文件程序
+
+**使用下载包**时，在解压外层 ZIP 后的目录执行以下命令。成功后直接进入第 2 步，后续命令在同一个终端执行。
+
+```sh
+(
+  set -eu
+  sha256sum -c SHA256SUMS
+  case "$(uname -m)" in
+    x86_64) arch=amd64 ;;
+    aarch64|arm64) arch=arm64 ;;
+    *) echo "当前架构请从源码编译" >&2; exit 1 ;;
+  esac
+  mkdir homerunding-install
+  tar -xzf "homerunding-linux-$arch.tar.gz" -C homerunding-install
+) && cd homerunding-install && export PANEL_BIN=./homerunding
+```
+
+**从源码编译**时，在仓库根目录执行以下命令。
 
 ```sh
 npm --prefix web ci
@@ -55,9 +75,10 @@ npm --prefix web run build
 go test ./...
 mkdir -p bin
 CGO_ENABLED=0 go build -trimpath -o bin/homerunding .
+export PANEL_BIN=./bin/homerunding
 ```
 
-跨架构编译可在最后一行同时指定 `GOOS=linux GOARCH=arm64` 或 `GOARCH=amd64`。Windows 可运行 `./deploy/build.ps1` 构建两种 Linux 架构，再用 `python deploy/package.py` 打包并生成 SHA256SUMS。使用发布包时在解压目录操作，跳过构建，将下文的 `bin/homerunding` 替换为 `./homerunding`。
+跨架构编译可在最后一行同时指定 `GOOS=linux GOARCH=arm64` 或 `GOARCH=amd64`。Windows 可运行 `./deploy/build.ps1` 构建两种 Linux 架构，再用 `python deploy/package.py` 打包并生成 SHA256SUMS。
 
 ### 2. 初始化数据库和国内协议配置
 
@@ -78,7 +99,7 @@ python tools/android_profile.py /path/to/homerun.apk .local/android.json
 
 - 可从[霍曼官网](https://www.homerunsmart.com/)或[应用宝](https://a.app.qq.com/o/simple.jsp?pkgname=com.homerun.petsmart)核对应用来源。
 - 提取器目前仅接受 `com.homerun.petsmart` 3.6.14（393），SHA-256 为 `55786a828edcbe27c7d267b2c7b17d025909ca2e40131cdc8be2a73aa91d5d7c`。商店版本可能已变化。其他版本需重新核对协议。
-- 本机试用可运行 `./bin/homerunding -config .local`，打开 http://127.0.0.1:8787/ 登录。切换到常驻部署前先停止试用进程。
+- 本机试用可运行 `"$PANEL_BIN" -config .local`，打开 http://127.0.0.1:8787/ 登录。切换到常驻部署前先停止试用进程。
 
 ### 3. 在 NAS 上用 Docker Compose 常驻
 
@@ -89,7 +110,7 @@ export LAN_IP=192.168.1.50
 D=/srv/services/homerunding
 umask 077
 mkdir -p "$D/data" "$D/releases/first"
-install -m 755 bin/homerunding "$D/releases/first/homerunding"
+install -m 755 "$PANEL_BIN" "$D/releases/first/homerunding"
 install -m 600 .local/server.json .local/android.json "$D/data/"
 cp deploy/compose.yaml "$D/"
 mkdir -p "$D/deploy"
