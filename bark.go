@@ -19,6 +19,7 @@ import (
 )
 
 type rules struct {
+	SessionExpired                                               bool
 	Care                                                         bool
 	CareDays, CareHour                                           int
 	FeedIssues                                                   bool
@@ -32,6 +33,7 @@ type barkView struct {
 	History    []string
 }
 type barkState struct {
+	Expiry         expiryNotice
 	CareSent       map[string]string
 	FeedCheckpoint feedCheckpoint
 	Observed       time.Time

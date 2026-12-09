@@ -5,6 +5,7 @@ import { Button } from "./components/ui/button";
 import { request } from "./details";
 const options = {
   Enabled: "启用自动通知",
+  SessionExpired: "霍曼登录失效",
   Alerts: "新增设备异常和余量不足",
   Offline: "设备离线",
   Recovery: "异常解除和恢复在线",
@@ -15,7 +16,7 @@ const options = {
   Summary: "每日家庭摘要",
 };
 const groups = [
-  ["通知开关", Bell, ["Enabled"]],
+  ["通知开关", Bell, ["Enabled", "SessionExpired"]],
   ["设备提醒", ShieldAlert, ["Alerts", "Offline", "Recovery", "FeedIssues"]],
   ["宠物动态", PawPrint, ["Feeding", "Toilet"]],
   ["日常维护", Wrench, ["Care"]],
@@ -145,6 +146,11 @@ export function Bark({ initial = false }: { initial?: boolean }) {
                         {k === "FeedIssues" && (
                           <small>
                             按设备记录提醒。同一餐可能有多次尝试，短时间内的异常会合并。同步可能延迟几分钟。
+                          </small>
+                        )}
+                        {k === "SessionExpired" && (
+                          <small>
+                            霍曼要求重新登录时提醒一次。主动退出和临时断网不会触发。
                           </small>
                         )}
                         {k === "Enabled" && (

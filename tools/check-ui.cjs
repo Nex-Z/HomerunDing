@@ -332,6 +332,9 @@ async function main() {
               await p.locator("dialog[open]").getByText("取消").click();
             }
           }
+          const expiry = p.getByLabel("霍曼登录失效");
+          await expiry.click();
+          await expiry.click();
           const careRule = p.getByLabel("清洗与擦拭提醒");
           const wasOn = await careRule.isChecked();
           if (!wasOn) await careRule.click();

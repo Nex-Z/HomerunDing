@@ -1,0 +1,17 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "border-accent-on-rounded",
+        "value": "*",
+        "files": [
+          "web/src/interior.css"
+        ],
+        "createdAt": "2026-12-09T17:48:28.235Z",
+        "reason": "Codex reviewed L91 dailyPair has no border. The asymmetric 2px border is a square disclosure chevron on meals summary:after."
+      }
+    ]
+  }
+}

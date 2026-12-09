@@ -24,6 +24,7 @@ import (
 var assets embed.FS
 
 type app struct {
+	checkExpiry         bool
 	maxAge              time.Duration
 	pendingPhone, scene string
 	expires             time.Time
@@ -120,6 +121,7 @@ func main() {
 		}
 		a.token = string(plain)
 	}
+	a.checkExpiry = a.token == ""
 	a.publish()
 	go func() {
 		for {
@@ -128,6 +130,10 @@ func main() {
 				a.refresh()
 				a.publish()
 				a.archive()
+			}
+			if a.token == "" && a.checkExpiry {
+				a.checkSessionNotice(push)
+				a.publish()
 			}
 			a.mu.Unlock()
 			time.Sleep(*interval)
@@ -146,6 +152,7 @@ func (a *app) session(ctx context.Context, t string) error {
 	if _, e := a.db.Exec(ctx, "update ding.state set session=$1,snapshot=null,revision=revision+1 where singleton", sealed); e != nil {
 		return errors.New("会话保存失败")
 	}
+	a.checkExpiry = false
 	a.token = t
 	a.snapshot = nil
 	a.problem = ""
@@ -157,10 +164,11 @@ func (a *app) refresh() {
 	s, e := a.c.Sync(ctx, a.token)
 	if e != nil {
 		if errors.Is(e, cloud.ErrSession) {
-			if err := a.session(ctx, ""); err != nil {
+			if err := a.expireSession(); err != nil {
 				a.problem = err.Error()
 				return
 			}
+			return
 		}
 		log.Print("sync failed: ", e)
 		a.problem = e.Error()
