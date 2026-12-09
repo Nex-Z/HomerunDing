@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   PawPrint,
   Utensils,
@@ -24,10 +24,9 @@ type Row = {
 };
 type Report = { At: string; Rows: Row[]; Warning: string };
 type Target = { family: string; subject: string };
-const today = () =>
-  new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Shanghai" }).format(
-    new Date(),
-  );
+const localDay = (at: Date) =>
+  new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Shanghai" }).format(at);
+const today = () => localDay(new Date());
 function shift(date: string, n: number) {
   const d = new Date(date + "T00:00:00Z");
   d.setUTCDate(d.getUTCDate() + n);
@@ -156,40 +155,75 @@ function Timeline({ rows, pet }: { rows: Row[]; pet: boolean }) {
   );
 }
 function Chart({
-  rows,
+  rows: source,
   weight,
   period,
+  at,
+  openDay,
 }: {
   rows: Row[];
   weight: boolean;
   period: string;
+  at: string;
+  openDay: (date: string) => void;
 }) {
-  const [index, I] = useState(0),
-    ordered = [...rows].reverse(),
-    pick = rows[index] || rows[0];
+  const [selected, select] = useState("");
+  const day = period === "day";
+  const end = localDay(new Date(at));
+  // Keep gaps visible and anchor cached reports to the day they were fetched.
+  const calendar = Array.from({ length: 7 }, (_, i) => shift(end, -i));
+  const rows: Pick<Row, "Label" | "Value" | "Seconds">[] =
+    day && source.every((r) => calendar.includes(r.Label))
+      ? calendar.map(
+          (Label) =>
+            source.find((r) => r.Label === Label) ?? { Label, Value: null },
+        )
+      : source;
+  const ordered = [...rows].reverse(),
+    pick =
+      rows.find((r) => r.Label === selected) ??
+      rows.find((r) => r.Value != null) ??
+      rows[0];
   const unit = weight ? " kg" : " 次",
     peak = Math.max(0.001, ...rows.map((r) => r.Value ?? 0));
-  const label = (r: Row) =>
+  const label = (r: Pick<Row, "Label">) =>
     period === "week" ? "第" + r.Label + "周" : r.Label;
+  const previous = rows
+    .slice(rows.indexOf(pick) + 1)
+    .find((r) => r.Value != null);
+  const delta =
+    weight && pick.Value != null && previous?.Value != null
+      ? Math.round(pick.Value * 1000) - Math.round(previous.Value * 1000)
+      : null;
   const total = rows.reduce((n, r) => n + (r.Value || 0), 0);
   return (
     <div className="chart">
-      <div className="chartRead">
+      <div className="chartRead" aria-live="polite" aria-atomic="true">
         <span>{label(pick)}</span>
         <b>{pick.Value == null ? "暂无数据" : pick.Value + unit}</b>
+        {delta != null && previous && (
+          <span className="weightDelta">
+            较 {label(previous)}{" "}
+            {delta === 0
+              ? "持平"
+              : (delta > 0 ? "增加 " : "减少 ") + Math.abs(delta) + " 克"}
+          </span>
+        )}
         {!weight && pick.Seconds != null && !!pick.Value && (
           <span>平均 {Math.round(pick.Seconds)} 秒</span>
         )}
       </div>
       <div className="columns trend">
-        {ordered.map((r, i) => {
+        {ordered.map((r) => {
           const h = (100 * (r.Value || 0)) / peak;
           return (
             <button
-              key={i}
-              aria-label={label(r) + " " + (r.Value ?? "未知") + unit}
+              key={r.Label}
+              aria-label={
+                label(r) + " " + (r.Value == null ? "暂无数据" : r.Value + unit)
+              }
               aria-pressed={r === pick}
-              onClick={() => I(rows.length - 1 - i)}
+              onClick={() => select(r.Label)}
             >
               <b>{r.Value ?? "—"}</b>
               <svg viewBox="0 0 24 110" preserveAspectRatio="none" aria-hidden>
@@ -214,9 +248,18 @@ function Chart({
         })}
       </div>
       <p className="caption">
-        {weight ? "仅展示有记录的日期" : "已返回记录合计 " + total + " 次"} ·
-        点选柱形查看详情
+        {weight
+          ? "平均体重 · 与上一次有记录的时段比较"
+          : "合计 " + total + " 次"}
+        {rows.some((r) => r.Value == null) && " · 横线表示暂无数据"}
       </p>
+      {day && /^\d{4}-\d{2}-\d{2}$/.test(pick.Label) && (
+        <button className="trendDay" onClick={() => openDay(pick.Label)}>
+          <CalendarDays size={18} aria-hidden />
+          查看 {pick.Label.slice(5).replace("-", "/")} 明细
+          <ChevronRight size={17} aria-hidden />
+        </button>
+      )}
     </div>
   );
 }
@@ -266,6 +309,17 @@ export function Reports({
     [rev, R] = useState(0);
   const timeline = ["events", "history", "petEvents"].includes(metric),
     target = { family, subject };
+  const panel = useRef<HTMLElement>(null),
+    fromChart = useRef(false);
+  useEffect(() => {
+    if (!timeline || !fromChart.current) return;
+    fromChart.current = false;
+    const day = panel.current?.querySelector<HTMLButtonElement>(
+      '.dayStrip button[aria-pressed="true"]',
+    );
+    day?.focus({ preventScroll: true });
+    day?.scrollIntoView({ block: "center" });
+  }, [timeline]);
   const wt = useReport(target, pet ? "weight" : "", "day", rev),
     wc = useReport(target, pet ? "toilet" : "", "day", rev);
   const reuse = pet && !timeline && period === "day";
@@ -292,7 +346,7 @@ export function Reports({
     return () => clearInterval(id);
   }, []);
   return (
-    <section className="reports recordPanel">
+    <section ref={panel} className="reports recordPanel">
       {pet && (
         <>
           <h3>
@@ -359,6 +413,12 @@ export function Reports({
             <Chart
               key={metric + period}
               rows={data.Rows}
+              at={data.At}
+              openDay={(day) => {
+                fromChart.current = true;
+                D(day);
+                M(pet ? "petEvents" : "events");
+              }}
               weight={metric === "weight"}
               period={period}
             />

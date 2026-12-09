@@ -327,6 +327,34 @@ async function main() {
         }
         if (link === ".petGrid a") {
           await check("pet");
+          const bars = p.locator(".trend button");
+          assert.equal(await bars.count(), 7);
+          const known = await bars.evaluateAll((nodes) =>
+            nodes
+              .map((n) => n.getAttribute("aria-label"))
+              .filter((v) => v.includes(" kg")),
+          );
+          if (known.length >= 2) {
+            const [previous, last] = known.slice(-2);
+            const grams = Math.round(
+              (parseFloat(last.split(" ")[1]) -
+                parseFloat(previous.split(" ")[1])) *
+                1000,
+            );
+            const delta = await p.locator(".weightDelta").innerText();
+            assert(
+              delta.includes(previous.slice(0, 10)) &&
+                delta.includes(grams === 0 ? "持平" : Math.abs(grams) + " 克"),
+            );
+          }
+          await bars.first().click();
+          const selected = (
+            await bars.first().getAttribute("aria-label")
+          ).slice(0, 10);
+          await p.locator(".trendDay").click();
+          assert.equal(await p.getByLabel("记录日期").inputValue(), selected);
+          await p.waitForSelector(".sourceNote");
+          await click("今天");
           await click("如厕");
           await p.waitForSelector(".columns");
           await check("petVisits");

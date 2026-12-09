@@ -1528,3 +1528,26 @@
 .litterEditor .filters {
   margin-top: 16px;
 }
+
+.chartRead .weightDelta {
+  flex-basis: 100%;
+  font-size: 14px;
+  color: var(--muted);
+}
+.chart .trendDay {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  min-height: 46px;
+  margin: 12px auto 0;
+  padding: 9px 18px;
+  border-radius: 16px;
+  background: var(--tone);
+  color: var(--ink);
+  font-size: 14px;
+  font-weight: 650;
+}
+.chart .trendDay:hover {
+  box-shadow: inset 0 0 0 1px currentColor;
+}
