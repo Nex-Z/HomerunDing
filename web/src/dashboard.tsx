@@ -160,6 +160,7 @@ function DeviceView({
           actions={d.Available}
           name={d.Name}
           switches={switches}
+          night={s.NightWindow}
           quick={!full}
           href={url}
           nav={

@@ -1,4 +1,5 @@
 export type Settings = {
+  NightWindow?: import("./night").NightWindow;
   Firmware?: string;
   PowerConnected?: boolean;
   BatteryPresent?: boolean;
@@ -66,20 +67,8 @@ export function Metrics({ s }: { s: Settings }) {
     rows.push(["定时清理计划", s.ShovelPlan.length + " 条"]);
   const zone = s.TimeZoneCompose?.timeZone;
   if (zone) rows.push(["设备时区", zone]);
-  const z = zone?.match(/^UTC([+-])(\d{2}):(\d{2})$/);
-  const { StartTimeInt: a, EndTimeInt: b } = s.NightMode || {};
-  if (z && typeof a === "number" && typeof b === "number") {
-    const offset = (Number(z[2]) * 60 + Number(z[3])) * (z[1] === "-" ? -1 : 1);
-    const mins = (v: number) => (Math.floor(v / 60) + offset + 1440) % 1440;
-    const clock = (v: number) =>
-      String(Math.floor(mins(v) / 60)).padStart(2, "0") +
-      ":" +
-      String(mins(v) % 60).padStart(2, "0");
-    rows.push([
-      "夜间时段",
-      clock(a) + " 至 " + (mins(b) < mins(a) ? "次日 " : "") + clock(b),
-    ]);
-  }
+  if (s.NightMode && !s.NightWindow)
+    rows.push(["夜间时段", "请在官方 App 核对"]);
   if (s.OutPutSensorStatus)
     rows.push([
       "出粮口传感器",

@@ -12,6 +12,7 @@ import {
 } from "lucide-react";
 import { useState, useRef } from "react";
 import { Button } from "./components/ui/button";
+import { NightEditor, type NightWindow } from "./night";
 export async function request<T>(path: string, body?: unknown): Promise<T> {
   const res = await fetch("/api/" + path, {
     method: body ? "POST" : "GET",
@@ -29,6 +30,7 @@ const labels: Record<string, string> = {
   fill: "补砂",
   feed: "立即喂食",
   plan: "修改喂食计划",
+  nightWindow: "调整夜间时段",
 };
 const settings: Record<string, string> = {
   lock: "童锁",
@@ -52,6 +54,7 @@ export function Actions({
   children,
   showSettings,
   switches,
+  night,
   name,
 }: {
   actions: string[];
@@ -62,6 +65,7 @@ export function Actions({
   children?: React.ReactNode;
   showSettings?: boolean;
   switches: Record<string, boolean | undefined>;
+  night?: NightWindow;
   name: string;
 } & Target) {
   const dialog = useRef<HTMLDialogElement>(null);
@@ -234,6 +238,32 @@ export function Actions({
                       <i />
                     </button>
                   ),
+              )}
+              {night && (
+                <NightEditor
+                  value={night}
+                  busy={busy}
+                  save={async (edit) => {
+                    B(true);
+                    S("正在核对并保存夜间时段…");
+                    try {
+                      await request("action", {
+                        family,
+                        subject,
+                        action: "nightWindow",
+                        night: edit,
+                        confirm: true,
+                        requestID: crypto.randomUUID(),
+                      });
+                      S("已回读确认夜间时段，原开关状态保持不变。");
+                    } catch (e) {
+                      S(msg(e));
+                    } finally {
+                      B(false);
+                      void history();
+                    }
+                  }}
+                />
               )}
               {info}
             </section>

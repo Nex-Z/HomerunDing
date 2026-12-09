@@ -161,6 +161,20 @@ async function main() {
           await check(kind + "care");
           await p.locator(".devicePanel>.choices").getByText("设置").click();
           await check(kind + "settings");
+          await p.locator(".nightLink").click();
+          const night = p.getByRole("dialog", { name: "编辑夜间时段" });
+          const start = night.getByLabel("夜间开始时间");
+          const end = night.getByLabel("夜间结束时间");
+          await start.fill("21:17");
+          await end.fill("21:17");
+          assert(await night.getByText("核对时段").isDisabled());
+          await end.fill("06:13");
+          await check("dialogNight" + kind);
+          await night.getByText("核对时段").click();
+          await night.getByText("21:17 至 次日 06:13").waitFor();
+          await check("dialogNightReview" + kind);
+          await night.getByText("返回修改").click();
+          await night.getByText("取消").click();
           for (const sw of await p.getByRole("switch").all()) {
             await sw.click();
             await p.locator("dialog[open]").getByText("取消").click();

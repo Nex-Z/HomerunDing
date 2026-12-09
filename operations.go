@@ -11,6 +11,7 @@ import (
 )
 
 type input struct {
+	Night                                                                  cloud.NightEdit
 	Base, Meals                                                            []cloud.Meal
 	Rules                                                                  rules
 	Phone, Mode, Value, Family, Subject, Metric, Period, Action, RequestID string
@@ -130,7 +131,9 @@ func (a *app) act(ctx context.Context, b input) error {
 	if e != nil || tag.RowsAffected() != 1 || tx.Commit(ctx) != nil {
 		return errors.New("操作未发送，请检查是否重复提交或在一分钟内操作过该设备")
 	}
-	if b.Action == "plan" {
+	if b.Action == "nightWindow" {
+		e = a.c.ChangeNight(ctx, a.token, d, b.Night)
+	} else if b.Action == "plan" {
 		e = a.c.ReplacePlan(ctx, a.token, d, b.Base, b.Meals)
 	} else {
 		e = a.c.Act(ctx, a.token, d, b.Action, b.Portions)

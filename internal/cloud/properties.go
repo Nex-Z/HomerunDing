@@ -28,6 +28,9 @@ func property(d Device, name, method, body string) params {
 	if d.IsFeeder() {
 		domain, resource = "global", "PetFeederRes"
 	}
+	if name == "TimeZoneCompose" {
+		domain, resource = "TimeMgr", "global"
+	}
 	h, _ := json.Marshal(params{"deviceSerial": d.Serial, "domainIdentifier": domain, "resourceCategory": resource, "localIndex": 0, "propIdentifier": name, "Content-Type": "application/json"})
 	return params{"headers": string(h), "method": method, "body": body, "url": "/api/v3/device/otap/prop"}
 }
@@ -63,7 +66,7 @@ func (c *Client) metrics(ctx context.Context, t string, d *Device) error {
 	d.Settings = map[string]any{}
 	var names []string
 	if d.IsBox() {
-		names = []string{"AutoShovel", "AutomaticSandAddingSwitch", "KittenProtection", "ChildLock", "NightMode", "ShovelPlan"}
+		names = []string{"AutoShovel", "AutomaticSandAddingSwitch", "KittenProtection", "ChildLock", "NightMode", "ShovelPlan", "TimeZoneCompose"}
 		var day params
 		e := c.post(ctx, "devicesToiletData/doData", t, params{"deviceSerial": d.Serial, "doDate": Today()}, &day)
 		if errors.Is(e, ErrSession) {
@@ -85,6 +88,9 @@ func (c *Client) metrics(ctx context.Context, t string, d *Device) error {
 		} else {
 			d.Warnings = append(d.Warnings, n+" 暂不可用")
 		}
+	}
+	if w, ok := nightWindow(*d, d.Settings["TimeZoneCompose"], d.Settings["NightMode"]); ok {
+		d.Settings["NightWindow"] = w
 	}
 	return nil
 }
