@@ -361,6 +361,21 @@ async function main() {
           }
         }
         if (link === ".feeder .more") {
+          if (process.env.PANEL_FEED_DAY) {
+            await p.getByLabel("记录日期").fill(process.env.PANEL_FEED_DAY);
+            const group = p.getByRole("region", { name: "计划出粮记录" });
+            const partial = group.getByRole("button", { name: /部分出粮/ });
+            await partial.click();
+            const count = Number((await partial.innerText()).match(/\d+/)[0]);
+            assert.equal(await p.locator(".timeline li").count(), count);
+            assert.match(
+              await p.locator(".timeline time").first().innerText(),
+              /^\d\d:\d\d:\d\d$/,
+            );
+            await group.scrollIntoViewIfNeeded();
+            await check("feedReports");
+            await click("全部动态");
+          }
           await click("喂食计划");
           await check("meals");
           await checkOnce(false);

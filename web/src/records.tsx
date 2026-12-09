@@ -153,23 +153,52 @@ function Calendar({
     </>
   );
 }
-const visitGroups = ["未识别", "单只关联", "多只关联"] as const;
+const feedLabels = ["出粮成功", "部分出粮", "出粮失败", "待核对"];
+// Older saved reports contain the normalized title only. Never group messages
+// into meals by timestamp: different results can share even the same second.
+function feedGroup(row: Row) {
+  if (row.Title.startsWith("计划出粮成功 · ")) return 0;
+  if (row.Title.startsWith("部分出粮 · ")) return 1;
+  if (row.Title.startsWith("计划出粮失败 · ")) return 2;
+  return row.Title === "计划出粮 · 结果待核对" ? 3 : -1;
+}
 function visitGroup(row: Row) {
-  return Math.min(row.Pets?.length ?? 0, 2);
+  if (!row.Title.startsWith("如厕")) return -1;
+  const n = row.Pets?.length ?? 0;
+  return n === 0 ? 2 : n === 1 ? 0 : 1;
 }
 function DeviceActivity({ rows }: { rows: Row[] }) {
   const [filter, setFilter] = useState<number | null>(null);
-  const visits = rows.filter((r) => r.Title.startsWith("如厕"));
-  if (!visits.length) return <Timeline rows={rows} pet={false} />;
-  const counts = [0, 0, 0];
-  for (const row of visits) counts[visitGroup(row)]++;
+  const feeding = rows.some((r) => feedGroup(r) >= 0);
+  const group = feeding ? feedGroup : visitGroup;
+  const labels = feeding ? feedLabels : ["单只关联", "多只关联", "未识别"];
+  const counts = labels.map(() => 0);
+  let total = 0;
+  for (const row of rows) {
+    const k = group(row);
+    if (k >= 0) {
+      counts[k]++;
+      total++;
+    }
+  }
+  if (!total) return <Timeline rows={rows} pet={false} />;
   const shown =
-    filter === null ? rows : visits.filter((r) => visitGroup(r) === filter);
+    filter === null ? rows : rows.filter((r) => group(r) === filter);
+  const groups = labels
+    .map((_, i) => i)
+    .filter((i) => i < 3 || counts[i] || filter === i);
   return (
     <>
-      <section className="visitSummary" aria-label="如厕归属">
+      <section
+        className="visitSummary"
+        aria-label={feeding ? "计划出粮记录" : "如厕归属"}
+      >
         <div className="visitHeading">
-          <strong>记录中有 {visits.length} 次如厕</strong>
+          <strong>
+            {feeding
+              ? total + " 条计划出粮记录"
+              : "记录中有 " + total + " 次如厕"}
+          </strong>
           <button
             type="button"
             aria-pressed={filter === null}
@@ -178,8 +207,12 @@ function DeviceActivity({ rows }: { rows: Row[] }) {
             全部动态
           </button>
         </div>
-        <div className="visitGroups">
-          {[1, 2, 0].map((k) => (
+        <div
+          className={
+            groups.length === 4 ? "visitGroups fourGroups" : "visitGroups"
+          }
+        >
+          {groups.map((k) => (
             <button
               key={k}
               type="button"
@@ -187,15 +220,19 @@ function DeviceActivity({ rows }: { rows: Row[] }) {
               aria-pressed={filter === k}
               onClick={() => setFilter(filter === k ? null : k)}
             >
-              <span>{visitGroups[k]}</span>
-              <strong>{counts[k]} 次</strong>
+              <span>{labels[k]}</span>
+              <strong>
+                {counts[k]} {feeding ? "条" : "次"}
+              </strong>
             </button>
           ))}
         </div>
         <small>
-          {counts[2]
-            ? "多只关联表示无法确定是哪一只。同一条设备记录只计一次。"
-            : "按设备记录统计，点选分类可筛选如厕明细。"}
+          {feeding
+            ? "同一餐可能多次上报。这里按记录条数筛选，不能直接相加计算餐数或出粮份数。"
+            : counts[1]
+              ? "多只关联表示无法确定是哪一只。同一条设备记录只计一次。"
+              : "按设备记录统计，点选分类可筛选如厕明细。"}
         </small>
       </section>
       {shown.length ? (
@@ -248,7 +285,9 @@ function Timeline({ rows, pet }: { rows: Row[]; pet: boolean }) {
                   : Clock3;
         return (
           <li key={i} className={warning ? "eventWarning" : undefined}>
-            <time title={x.Time}>{x.Time.slice(11, 16) || x.Time}</time>
+            <time className={feed ? "observedAt" : undefined} title={x.Time}>
+              {x.Time.slice(11, feed ? 19 : 16) || x.Time}
+            </time>
             <span className="eventIcon">
               <Icon />
             </span>
@@ -733,7 +772,7 @@ export function Reports({
           )}
           {!data.Rows?.length ? (
             <Empty>{timeline ? "这一天还没有记录" : "这段时间暂无数据"}</Empty>
-          ) : box && metric === "events" ? (
+          ) : metric === "events" ? (
             <DeviceActivity
               key={family + ":" + subject + ":" + date}
               rows={data.Rows}

@@ -111,6 +111,12 @@ async function main() {
                   Time: "2030-02-03 08:00:00",
                   Title: local ? "已存活动" : "最新活动",
                 },
+                ...[
+                  "计划出粮成功 · 2 份",
+                  "部分出粮 · 已出 1 份，剩余 1 份未出",
+                  "计划出粮失败 · 2 份未出",
+                  "计划出粮 · 结果待核对",
+                ].map((Title) => ({ Time: "2030-02-03 08:00:07", Title })),
               ],
             },
           });
@@ -179,6 +185,20 @@ async function main() {
       await click("刷新记录");
       await page.getByText("最新活动").waitFor();
       assert.equal(await page.getByText("已存活动").count(), 0);
+      await page.getByText("4 条计划出粮记录").waitFor();
+      for (const label of ["出粮成功", "部分出粮", "出粮失败", "待核对"]) {
+        await page
+          .locator(".visitGroups button")
+          .filter({ hasText: label })
+          .click();
+        assert.equal(await page.locator(".timeline li").count(), 1);
+        assert.equal(
+          await page.locator(".timeline time").innerText(),
+          "08:00:07",
+        );
+      }
+      await click("全部动态");
+      assert.equal(await page.locator(".timeline li").count(), 5);
       await click("出粮口遮挡");
       await click("操作日志");
       await click("查看设备动态并核对");
