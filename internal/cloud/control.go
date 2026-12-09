@@ -58,7 +58,11 @@ func command(d Device, action string, n int) (params, error) {
 }
 func (c *Client) Preflight(ctx context.Context, t string, d Device, action string, n int) error {
 	setting := settingName(d, action)
-	if action == "nightWindow" {
+	if action == "interval" {
+		if !intervalDevice(d) || n != 0 {
+			return errors.New("不支持修改清理间隔")
+		}
+	} else if action == "nightWindow" {
 		if _, ok := nightOffset(d, "UTC+08:00"); !ok || n != 0 {
 			return errors.New("不支持修改夜间时段")
 		}

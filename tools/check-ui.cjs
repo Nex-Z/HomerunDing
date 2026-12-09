@@ -181,7 +181,24 @@ async function main() {
           await p.keyboard.press("Escape");
           await p.locator(".devicePanel>.choices").getByText("设置").click();
           await check(kind + "settings");
-          await p.locator(".nightLink").click();
+          if (kind === "box") {
+            await p.locator(".intervalLink").click();
+            const editor = p.getByRole("dialog", { name: "调整清理间隔" });
+            const input = editor.getByRole("spinbutton");
+            const old = await input.inputValue();
+            await input.fill("61");
+            assert(await editor.getByText("核对间隔").isDisabled());
+            await editor
+              .getByText(old === "60" ? "默认 · 30" : "软便 · 60")
+              .click();
+            await check("dialogInterval");
+            await editor.getByText("核对间隔").click();
+            await editor.getByText("确认保存").waitFor();
+            await check("dialogIntervalReview");
+            await editor.getByText("返回").click();
+            await editor.getByText("取消").click();
+          }
+          await p.locator(".nightLink:not(.intervalLink)").click();
           const night = p.getByRole("dialog", { name: "编辑夜间时段" });
           const start = night.getByLabel("夜间开始时间");
           const end = night.getByLabel("夜间结束时间");

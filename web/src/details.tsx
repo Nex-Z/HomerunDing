@@ -1,3 +1,4 @@
+import { IntervalEditor } from "./interval";
 import { CareContext } from "./care";
 import {
   ChevronRight,
@@ -31,6 +32,7 @@ const labels: Record<string, string> = {
   fill: "补砂",
   feed: "立即喂食",
   plan: "修改喂食计划",
+  interval: "调整清理间隔",
   nightWindow: "调整夜间时段",
 };
 const settings: Record<string, string> = {
@@ -55,6 +57,7 @@ export function Actions({
   children,
   showSettings,
   switches,
+  interval,
   night,
   name,
 }: {
@@ -66,6 +69,7 @@ export function Actions({
   children?: React.ReactNode;
   showSettings?: boolean;
   switches: Record<string, boolean | undefined>;
+  interval?: { time: number; Switch: boolean };
   night?: NightWindow;
   name: string;
 } & Target) {
@@ -240,6 +244,36 @@ export function Actions({
                       <i />
                     </button>
                   ),
+              )}
+              {interval && (
+                <IntervalEditor
+                  value={interval}
+                  busy={busy}
+                  save={async (edit) => {
+                    B(true);
+                    S("正在核对清理间隔…");
+                    try {
+                      await request("action", {
+                        family,
+                        subject,
+                        action: "interval",
+                        interval: edit,
+                        confirm: true,
+                        requestID: crypto.randomUUID(),
+                      });
+                      S(
+                        "已回读确认清理间隔为 " +
+                          edit.Minutes +
+                          " 分钟，自动清理开关未变。",
+                      );
+                    } catch (e) {
+                      S(msg(e));
+                    } finally {
+                      B(false);
+                      void history();
+                    }
+                  }}
+                />
               )}
               {night && (
                 <NightEditor
