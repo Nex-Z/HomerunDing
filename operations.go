@@ -11,6 +11,7 @@ import (
 )
 
 type input struct {
+	Care                                                                   cloud.CareEdit
 	Night                                                                  cloud.NightEdit
 	Base, Meals                                                            []cloud.Meal
 	Rules                                                                  rules
@@ -108,6 +109,10 @@ func (a *app) checkAction(ctx context.Context, b input) (cloud.Device, error) {
 	if time.Since(a.snapshot.At) > 2*time.Minute || a.problem != "" {
 		return d, errors.New("请先刷新设备状态")
 	}
+	if b.Action == "careDone" || b.Action == "careDays" {
+		_, err := b.Care.Validate(d, b.Action)
+		return d, err
+	}
 	return d, a.c.Preflight(ctx, a.token, d, b.Action, b.Portions)
 }
 func (a *app) act(ctx context.Context, b input) error {
@@ -127,11 +132,22 @@ func (a *app) act(ctx context.Context, b input) error {
 	if _, e = tx.Exec(ctx, "select pg_advisory_xact_lock(hashtext($1))", d.Serial); e != nil {
 		return errors.New("设备锁不可用")
 	}
-	tag, e := tx.Exec(ctx, reserveCommand, b.RequestID, d.Serial, b.Action, b.Portions)
+	label := b.Action
+	care := label == "careDone" || label == "careDays"
+	if care {
+		label, e = b.Care.Validate(d, b.Action)
+		if e != nil {
+			return e
+		}
+		b.Portions = 0
+	}
+	tag, e := tx.Exec(ctx, reserveCommand, b.RequestID, d.Serial, label, b.Portions)
 	if e != nil || tag.RowsAffected() != 1 || tx.Commit(ctx) != nil {
 		return errors.New("操作未发送，请检查是否重复提交或在一分钟内操作过该设备")
 	}
-	if b.Action == "nightWindow" {
+	if care {
+		e = a.c.ChangeCare(ctx, a.token, d, b.Action, b.Care)
+	} else if b.Action == "nightWindow" {
 		e = a.c.ChangeNight(ctx, a.token, d, b.Night)
 	} else if b.Action == "plan" {
 		e = a.c.ReplacePlan(ctx, a.token, d, b.Base, b.Meals)

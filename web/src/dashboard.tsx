@@ -1,3 +1,4 @@
+import { CareRow } from "./care";
 import { Confirm } from "./confirm";
 import { Meals } from "./meals";
 import { useState, useEffect } from "react";
@@ -17,7 +18,6 @@ import {
   ChevronDown,
   CalendarDays,
   Box,
-  Droplets,
   Wrench,
   Info,
   ShieldCheck,
@@ -322,22 +322,12 @@ function DeviceView({
                       </b>
                     </div>
                   )}
-                  {d.Care?.map((x, i) => (
-                    <div className="careLine" key={i}>
-                      <Droplets />
-                      <div>
-                        <b>{x.Name}</b>
-                        <small>上次维护 {x.Last || "未知"}</small>
-                        <small>提醒周期 {x.Interval || "—"} 天</small>
-                      </div>
-                      <span
-                        className={
-                          Number(x.Days) >= Number(x.Interval) ? "due" : ""
-                        }
-                      >
-                        已用 {x.Days || "—"} 天
-                      </span>
-                    </div>
+                  {d.Care?.map((item, i) => (
+                    <CareRow
+                      key={JSON.stringify([f.ID, d.Serial, item.Key, i])}
+                      device={d.Name}
+                      item={item}
+                    />
                   ))}
                   <h3>
                     <Bell />
@@ -379,6 +369,7 @@ export function Dashboard({
 }) {
   const [route, R] = useState(location.hash.slice(1) || "home"),
     [family, F] = useState(""),
+    [filter, setFilter] = useState<{ family: string; room: string }>(),
     [selected, D] = useState("");
   useEffect(() => {
     const change = () => {
@@ -394,6 +385,17 @@ export function Dashboard({
     pets = f?.Pets || [];
   const [page, id] = route.split("/"),
     active = page === "device" ? "home" : page === "pet" ? "pets" : page;
+  const roomOf = (d: Device) => d.Room?.trim() || "";
+  const rooms = [...new Set(devices.map(roomOf))];
+  const room =
+    rooms.length > 1 &&
+    filter &&
+    filter.family === f?.ID &&
+    rooms.includes(filter.room)
+      ? filter.room
+      : null;
+  const visible =
+    room === null ? devices : devices.filter((d) => roomOf(d) === room);
   const device = devices.find((x) => encodeURIComponent(x.Serial) === id),
     pet = f?.PetIDs?.indexOf(id) ?? -1;
   const count = devices.reduce((n, d) => n + alerts(d).length, 0),
@@ -530,8 +532,34 @@ export function Dashboard({
                 {busy ? "同步中…" : sync + " 已同步"}
               </small>
             </div>
+            {rooms.length > 1 && (
+              <div
+                className="roomFilter"
+                role="group"
+                aria-label="按房间筛选设备"
+              >
+                {[null, ...rooms].map((r) => (
+                  <button
+                    key={JSON.stringify(r)}
+                    aria-pressed={room === r}
+                    onClick={() =>
+                      setFilter(
+                        r === null ? undefined : { family: f.ID, room: r },
+                      )
+                    }
+                  >
+                    {r === null ? "全部房间" : r || "未分配房间"}
+                    <span>
+                      {r === null
+                        ? devices.length
+                        : devices.filter((d) => roomOf(d) === r).length}
+                    </span>
+                  </button>
+                ))}
+              </div>
+            )}
             <div className="machineGrid">
-              {devices.map((d) => (
+              {visible.map((d) => (
                 <DeviceView key={d.Serial} d={d} f={f} />
               ))}
             </div>

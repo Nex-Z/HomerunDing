@@ -159,6 +159,26 @@ async function main() {
           await click("维护");
           await p.waitForSelector(".careLine");
           await check(kind + "care");
+          await p.locator(".careLine:enabled").first().click();
+          const care = p.locator(".careEditor[open]");
+          await check("dialogCare" + kind);
+          await care.getByText("调整提醒周期").click();
+          const interval = care.getByRole("spinbutton");
+          const previous = await interval.inputValue();
+          await interval.fill("0");
+          assert(await care.getByText("核对周期").isDisabled());
+          await interval.fill(previous === "2" ? "3" : "2");
+          await care.getByText("核对周期").click();
+          await care.getByText("确认保存").waitFor();
+          await check("dialogCycle" + kind);
+          await care.getByText("返回").click();
+          await care.getByText("返回").click();
+          if (await care.getByText("登记今天已完成").count()) {
+            await care.getByText("登记今天已完成").click();
+            await care.getByText("确认已完成").waitFor();
+            await check("dialogDone" + kind);
+          }
+          await p.keyboard.press("Escape");
           await p.locator(".devicePanel>.choices").getByText("设置").click();
           await check(kind + "settings");
           await p.locator(".nightLink").click();
@@ -240,6 +260,39 @@ async function main() {
                 : undefined,
         );
       }
+      // Exercise multi-room filtering locally even in a single-room home.
+      const response = await p.request.get(new URL("/api/state", base).href, {
+        headers: { "X-HomerunDing": "1" },
+      });
+      const snapshot = await response.json();
+      const devices = snapshot.snapshot.Families[0].Devices;
+      devices.forEach((d, i) => (d.Room = i === 0 ? "书房" : ""));
+      await p.route("**/api/stream", (route) =>
+        route.fulfill({
+          contentType: "text/event-stream",
+          body: "data: " + JSON.stringify(snapshot) + "\n\n",
+        }),
+      );
+      await p.goto(new URL("/?rooms-test", base).href);
+      await p.locator(".roomFilter").getByText(/书房/).click();
+      assert.equal(await p.locator(".machineGrid .machine").count(), 1);
+      await p
+        .locator(".roomFilter")
+        .getByText(/未分配房间/)
+        .click();
+      assert.equal(
+        await p.locator(".machineGrid .machine").count(),
+        devices.length - 1,
+      );
+      await p
+        .locator(".roomFilter")
+        .getByText(/全部房间/)
+        .click();
+      assert.equal(
+        await p.locator(".machineGrid .machine").count(),
+        devices.length,
+      );
+      await check("rooms");
       await p.close();
       console.log(width, "passed");
     }

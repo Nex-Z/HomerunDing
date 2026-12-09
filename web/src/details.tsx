@@ -1,3 +1,4 @@
+import { CareContext } from "./care";
 import {
   ChevronRight,
   Utensils,
@@ -183,7 +184,8 @@ export function Actions({
           {logs.map((x, i) => (
             <div className="detailLine" key={i}>
               <div>
-                {labels[x.Action]} {x.Portions ? x.Portions + " 份" : ""}
+                {labels[x.Action] ?? x.Action}{" "}
+                {x.Portions ? x.Portions + " 份" : ""}
                 <small>{new Date(x.At).toLocaleString()}</small>
               </div>
               <span className={"commandState " + x.Outcome}>
@@ -268,7 +270,30 @@ export function Actions({
               {info}
             </section>
           )}
-          {children}
+          <CareContext.Provider
+            value={{
+              busy,
+              save: async (action, care) => {
+                B(true);
+                S("");
+                try {
+                  await request("action", {
+                    family,
+                    subject,
+                    action,
+                    care,
+                    confirm: true,
+                    requestID: crypto.randomUUID(),
+                  });
+                } finally {
+                  B(false);
+                  if (logs) void history();
+                }
+              },
+            }}
+          >
+            {children}
+          </CareContext.Provider>
         </div>
       )}
       <dialog

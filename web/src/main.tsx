@@ -12,7 +12,7 @@ export type Device = {
   Serial: string;
   Available: string[];
   Feed: Record<string, string>;
-  Care?: { Name: string; Last: string; Days: string; Interval: string }[];
+  Care?: import("./care").Care[];
   PlanEditable?: boolean;
   Plan: { Time: string; Enabled: boolean; Mask: number; Portions: number }[];
   Name: string;

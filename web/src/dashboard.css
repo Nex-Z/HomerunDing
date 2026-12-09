@@ -947,3 +947,34 @@ body {
   border-radius: 12px;
   background: white;
 }
+.roomFilter {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 15px;
+}
+.roomFilter button {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  min-height: 44px;
+  padding: 8px 15px;
+  border-radius: 24px;
+  background: white;
+  color: #55483f;
+  font-size: 14px;
+  font-weight: 600;
+}
+.roomFilter button:hover {
+  background: #f6eadc;
+}
+.roomFilter button[aria-pressed="true"] {
+  background: #463b33;
+  color: white;
+}
+.roomFilter span {
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}

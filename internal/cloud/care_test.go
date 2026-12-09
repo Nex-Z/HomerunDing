@@ -67,3 +67,81 @@ func TestJamPreflight(t *testing.T) {
 		}
 	}
 }
+func TestCareWriteGuardAndReadback(t *testing.T) {
+	for _, scenario := range []string{"cycle", "done", "changed", "unknown", "tooLong", "wrongDevice", "duplicate", "unchanged", "badDate", "timeout", "partial", "resetAlsoChangedDate"} {
+		t.Run(scenario, func(t *testing.T) {
+			const key = "message_toiletCleaning"
+			d := Device{Serial: "box", Model: "CS106"}
+			edit := CareEdit{Key: key, Last: "2020-01-01", Interval: "7", Days: 5}
+			action := "careDays"
+			writes := 0
+			want := 1
+			switch scenario {
+			case "done", "badDate":
+				action = "careDone"
+				edit.Days = 0
+				edit.Date = Today()
+				if scenario == "badDate" {
+					edit.Date = "2020-01-02"
+					want = 0
+				}
+			case "changed":
+				edit.Last = "2020-01-02"
+				want = 0
+			case "unknown":
+				edit.Key = "other"
+				want = 0
+			case "tooLong":
+				edit.Days = 8
+				want = 0
+			case "unchanged":
+				edit.Days = 7
+				want = 0
+			case "wrongDevice":
+				d = Device{Serial: "other"}
+				want = 0
+			case "duplicate":
+				want = 0
+			}
+			c := fixture(t, func(path string, p params) string {
+				if path == "/devicesMaintenance/list" {
+					last, days, used := "2020-01-01", "7", "40"
+					if writes > 0 && scenario != "partial" {
+						if action == "careDays" {
+							days = "5"
+						}
+						if action == "careDone" || scenario == "resetAlsoChangedDate" {
+							last = Today()
+							used = "0"
+						}
+					}
+					row := `{"eventKey":"message_toiletCleaning","sysDays":7,"days":` + days + `,"useDays":` + used + `,"resetDate":"` + last + `"}`
+					if scenario == "duplicate" {
+						row += "," + row
+					}
+					return `{"code":200,"data":{"list":[` + row + `]}}`
+				}
+				writes++
+				if p["deviceSerial"] != "box" || p["eventKey"] != key {
+					t.Error("wrong target")
+				}
+				if action == "careDone" {
+					if path != "/devicesMaintenance/rest" || p["days"] != nil {
+						t.Error("unexpected reset")
+					}
+				} else if path != "/devicesMaintenance/restDays" || p["days"] != float64(5) {
+					t.Error("unexpected interval")
+				}
+				if scenario == "timeout" {
+					return "invalid"
+				}
+				return `{"code":200}`
+			})
+			err := c.ChangeCare(context.Background(), "t", d, action, edit)
+			uncertain := scenario == "timeout" || scenario == "partial" || scenario == "resetAlsoChangedDate"
+			if writes != want || (err == nil) != (want == 1 && !uncertain) || (err == ErrUncertain) != uncertain {
+				t.Fatalf("writes=%d err=%v", writes, err)
+			}
+		})
+	}
+}

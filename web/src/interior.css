@@ -1221,3 +1221,84 @@
 .nightEditor .filters button {
   flex: 1;
 }
+.careLine small {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1px 12px;
+}
+.careLine small span {
+  white-space: nowrap;
+}
+.careLine > span {
+  flex-shrink: 0;
+}
+.careLine:enabled:hover,
+.careChoice:enabled:hover {
+  background: #fff9f3;
+}
+.careEditor .nightReview {
+  background: var(--paper);
+  margin-bottom: 12px;
+  line-height: 1.7;
+}
+.careEditor .nightReview small {
+  color: var(--muted);
+}
+.careChoice {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  text-align: left;
+  width: 100%;
+  min-height: 54px;
+  border-bottom: 1px solid var(--line);
+  font-weight: 600;
+}
+.careChoice svg,
+.careLine svg {
+  width: 19px;
+  flex-shrink: 0;
+  color: var(--ink);
+}
+.careChoice svg:last-child {
+  margin-left: auto;
+}
+.careChoice:disabled {
+  opacity: 0.58;
+}
+.careField {
+  display: grid;
+  gap: 9px;
+  margin: 20px 0 8px;
+  font-weight: 600;
+}
+.careField input {
+  width: 100%;
+  padding: 12px 14px;
+  border: 1px solid #cfc4ba;
+  border-radius: 12px;
+  font-size: 18px;
+}
+.carePreset {
+  min-height: 44px;
+  color: var(--ink);
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.careEditor [role="alert"] {
+  color: #a4301a;
+  margin: 12px 0;
+}
+.careEditor .filters {
+  margin-top: 20px;
+}
+@media (max-width: 480px) {
+  .careLine > svg:first-child {
+    display: none;
+  }
+
+  .careLine > svg:last-child {
+    display: block;
+    width: 15px;
+  }
+}
