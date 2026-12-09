@@ -1302,3 +1302,11 @@
     width: 15px;
   }
 }
+.shell .careEditor button[aria-pressed="true"] {
+  background: var(--tone);
+  color: var(--ink);
+  border-color: var(--ink);
+}
+.shell .careEditor .filters button {
+  transition: none;
+}

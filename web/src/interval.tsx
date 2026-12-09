@@ -1,5 +1,5 @@
 import { useRef, useState } from "react";
-import { ChevronRight } from "lucide-react";
+import { Check, ChevronRight } from "lucide-react";
 import { Button } from "./components/ui/button";
 type Setting = { Switch: boolean; time: number };
 function describe(n: number) {
@@ -85,9 +85,11 @@ export function IntervalEditor({
               {[30, 60].map((v) => (
                 <Button
                   key={v}
-                  variant={v === n ? "default" : "outline"}
+                  variant="outline"
+                  aria-pressed={v === n}
                   onClick={() => setMinutes(String(v))}
                 >
+                  {v === n && <Check aria-hidden />}
                   {v === 30 ? "默认 · 30" : "软便 · 60"}
                 </Button>
               ))}

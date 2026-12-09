@@ -191,6 +191,11 @@ async function main() {
             await editor
               .getByText(old === "60" ? "默认 · 30" : "软便 · 60")
               .click();
+            assert.equal(
+              await editor.locator("[aria-pressed=true]").count(),
+              1,
+            );
+            assert(await editor.getByText("核对间隔").isEnabled());
             await check("dialogInterval");
             await editor.getByText("核对间隔").click();
             await editor.getByText("确认保存").waitFor();
