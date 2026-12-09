@@ -1,4 +1,12 @@
 export type Settings = {
+  Firmware?: string;
+  PowerConnected?: boolean;
+  BatteryPresent?: boolean;
+  BatteryPercent?: number;
+  AutoCover?: boolean;
+  NearbySensitivity?: number;
+  LitterSensitivity?: number;
+  WasteSensitivity?: number;
   LackFood?: boolean;
   LitterType?: string;
   WeightTolerance?: number;
@@ -46,7 +54,7 @@ export function Metrics({ s }: { s: Settings }) {
     ]);
   for (const [name, v] of Object.entries({
     幼猫保护: s.KittenProtection,
-
+    自动掩埋: s.AutoCover,
     堵粮感应: s.BlockSensorSwitch,
     出粮检测: s.OutputSensorSwitch,
   })) {
@@ -81,14 +89,49 @@ export function Metrics({ s }: { s: Settings }) {
           ? "检测到遮挡"
           : "状态待核对",
     ]);
+  const detection: [string, string][] = [];
+  for (const [name, value] of Object.entries({
+    宠物靠近灵敏度: s.NearbySensitivity,
+    猫砂检测灵敏度: s.LitterSensitivity,
+    集便箱报满灵敏度: s.WasteSensitivity,
+  })) {
+    if (typeof value === "number") detection.push([name, `档位 ${value}`]);
+  }
+  const hardware: [string, string][] = [];
+  if (typeof s.PowerConnected === "boolean")
+    hardware.push(["外接电源", s.PowerConnected ? "已连接" : "未连接"]);
+  if (typeof s.BatteryPresent === "boolean")
+    hardware.push([
+      "备用电池",
+      !s.BatteryPresent
+        ? "未安装"
+        : typeof s.BatteryPercent === "number"
+          ? s.BatteryPercent + "%"
+          : "已安装",
+    ]);
+  if (s.Firmware) hardware.push(["主固件版本", s.Firmware]);
   return (
     <>
-      {rows.map(([k, v]) => (
-        <div className="row" key={k}>
-          {k}
-          <b>{v}</b>
-        </div>
-      ))}
+      {(
+        [
+          ["运行设置", rows],
+          ["感应设置", detection],
+          ["硬件信息", hardware],
+        ] as const
+      ).map(
+        ([title, items]) =>
+          items.length > 0 && (
+            <section className="metricGroup" key={title}>
+              <h4>{title}</h4>
+              {items.map(([k, v]) => (
+                <div className="row" key={k}>
+                  {k}
+                  <b>{v}</b>
+                </div>
+              ))}
+            </section>
+          ),
+      )}
     </>
   );
 }

@@ -4,6 +4,7 @@ import {
   Utensils,
   Brush,
   Clock3,
+  TriangleAlert,
   RefreshCw,
   ChevronLeft,
   ChevronRight,
@@ -115,15 +116,19 @@ function Timeline({ rows, pet }: { rows: Row[]; pet: boolean }) {
     <ol className="timeline">
       {rows.map((x, i) => {
         const toilet = x.Title.startsWith("如厕"),
-          Icon = toilet
-            ? PawPrint
-            : x.Title.includes("粮")
-              ? Utensils
-              : x.Title.includes("清理")
-                ? Brush
-                : Clock3;
+          feed = /^(计划出粮|部分出粮).* · /.test(x.Title),
+          warning = /失败|未出|已终止|待核对/.test(x.Title),
+          Icon = warning
+            ? TriangleAlert
+            : toilet
+              ? PawPrint
+              : x.Title.includes("粮")
+                ? Utensils
+                : x.Title.includes("清理")
+                  ? Brush
+                  : Clock3;
         return (
-          <li key={i}>
+          <li key={i} className={warning ? "eventWarning" : undefined}>
             <time title={x.Time}>{x.Time.slice(11, 16) || x.Time}</time>
             <span className="eventIcon">
               <Icon />
@@ -134,9 +139,11 @@ function Timeline({ rows, pet }: { rows: Row[]; pet: boolean }) {
                   ? pet
                     ? "如厕"
                     : (x.Pets?.join("、") || "未识别宠物") + " · 如厕"
-                  : x.Title || "设备动态"}
+                  : feed
+                    ? x.Title.split(" · ")[0]
+                    : x.Title || "设备动态"}
               </b>
-              {toilet ? (
+              {toilet || feed ? (
                 <small>{x.Title.split(" · ").slice(1).join(" · ")}</small>
               ) : (
                 <small>{x.Pets?.join("、")}</small>

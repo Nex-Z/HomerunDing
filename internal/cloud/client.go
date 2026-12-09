@@ -26,16 +26,17 @@ type Profile struct {
 	Header string `json:"X_Application_Id"`
 }
 type Client struct {
-	p        Profile
-	id, base string
-	http     *http.Client
+	p          Profile
+	id, base   string
+	deviceBase string
+	http       *http.Client
 }
 
 func New(p Profile, id string) (*Client, error) {
 	if p.AppID == "" || p.Key == "" || p.Salt == "" || p.Secret == "" || p.Header == "" || id == "" {
 		return nil, errors.New("缺少 Android 协议配置")
 	}
-	return &Client{p, id, "https://api.homerunsmart.com/app/v1/", &http.Client{Timeout: 15 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}}, nil
+	return &Client{p: p, id: id, base: "https://api.homerunsmart.com/app/v1/", deviceBase: "https://app.homerunsmartapi.com", http: &http.Client{Timeout: 15 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}}, nil
 }
 
 type params map[string]any

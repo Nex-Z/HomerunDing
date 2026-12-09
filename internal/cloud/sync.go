@@ -119,6 +119,7 @@ func (c *Client) details(ctx context.Context, token, serial string, d *Device) e
 	if e := c.care(ctx, token, d); e != nil {
 		return e
 	}
+	c.deviceExtras(ctx, token, d)
 	var alerts struct{ List []params }
 	err := c.post(ctx, "devicesExceptionStatus/list", token, params{"deviceSerial": serial}, &alerts)
 	if errors.Is(err, ErrSession) {

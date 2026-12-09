@@ -25,6 +25,7 @@ func fixture(t *testing.T, fn func(string, params) string) *Client {
 	t.Cleanup(srv.Close)
 	c, _ := New(Profile{"app", "key", "salt", "test", "header"}, "id")
 	c.base = srv.URL + "/"
+	c.deviceBase = ""
 	return c
 }
 func TestSignature(t *testing.T) {
