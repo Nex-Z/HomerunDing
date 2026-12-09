@@ -564,10 +564,12 @@ export function Reports({
   initial?: boolean;
 } & Target) {
   const [metric, M] = useState(pet ? "weight" : "events"),
-    [date, D] = useState(today),
+    [selectedDay, selectDay] = useState<string | null>(null),
     [period, P] = useState("day"),
     [rev, R] = useState(0),
     [linked, L] = useState(0);
+  const date = selectedDay ?? today();
+  const chooseDay = (day: string) => selectDay(day === today() ? null : day);
   const timeline = ["events", "history", "petEvents"].includes(metric),
     target = { family, subject };
   const panel = useRef<HTMLElement>(null),
@@ -606,10 +608,30 @@ export function Reports({
         history: "状态变化",
       };
   useEffect(() => {
-    const id = setInterval(() => {
-      if (!document.hidden) R((v) => v + 1);
-    }, 180000);
-    return () => clearInterval(id);
+    let day = today(),
+      due = Date.now() + 180000;
+    let timer: number;
+    function schedule() {
+      window.clearTimeout(timer);
+      if (document.hidden) return;
+      const now = today();
+      if (now !== day || Date.now() >= due) {
+        day = now;
+        due = Date.now() + 180000;
+        R((v) => v + 1);
+      }
+      const midnight = Date.parse(shift(now, 1) + "T00:00:00+08:00");
+      timer = window.setTimeout(
+        schedule,
+        Math.max(100, Math.min(due, midnight + 50) - Date.now()),
+      );
+    }
+    schedule();
+    document.addEventListener("visibilitychange", schedule);
+    return () => {
+      window.clearTimeout(timer);
+      document.removeEventListener("visibilitychange", schedule);
+    };
   }, []);
   return (
     <section ref={panel} className="reports recordPanel">
@@ -671,7 +693,7 @@ export function Reports({
       </div>
       <Choice items={items} value={metric} set={M} label="统计指标" />
       {timeline ? (
-        <Calendar date={date} set={D} recorded={data?.RecordedDays} />
+        <Calendar date={date} set={chooseDay} recorded={data?.RecordedDays} />
       ) : (
         <Choice
           label="统计周期"
@@ -725,7 +747,7 @@ export function Reports({
               at={data.At}
               openDay={(day) => {
                 fromChart.current = true;
-                D(day);
+                chooseDay(day);
                 M(pet ? "petEvents" : "events");
               }}
               weight={metric === "weight"}

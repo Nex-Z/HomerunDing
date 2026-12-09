@@ -231,6 +231,27 @@ async function main() {
       assert.equal(await page.getByText("出粮口遮挡").count(), 0);
       assert.equal(writes.length, 2);
       assert.deepEqual(errors, []);
+      await page.clock.setFixedTime(new Date("2030-01-31T15:59:59Z"));
+      await page.reload();
+      const calendar = page.getByLabel("记录日期");
+      assert.equal(await calendar.inputValue(), "2030-01-31");
+      const wake = async (time) => {
+        await page.clock.setFixedTime(new Date(time));
+        await page.evaluate(() =>
+          document.dispatchEvent(new Event("visibilitychange")),
+        );
+      };
+      await wake("2030-01-31T16:00:01Z");
+      await page.waitForFunction(
+        () =>
+          document.querySelector('[aria-label="记录日期"]')?.value ===
+          "2030-02-01",
+      );
+      await calendar.fill("2030-01-29");
+      await wake("2030-02-01T16:00:01Z");
+      assert.equal(await calendar.inputValue(), "2030-01-29");
+      await click("今天");
+      assert.equal(await calendar.inputValue(), "2030-02-02");
       await page.close();
       console.log(width, "isolated plan checks passed");
     }
