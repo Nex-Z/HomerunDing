@@ -11,6 +11,7 @@ import (
 )
 
 type input struct {
+	Sensor                                                                 cloud.SensorEdit
 	Interval                                                               cloud.IntervalEdit
 	Care                                                                   cloud.CareEdit
 	Night                                                                  cloud.NightEdit
@@ -114,6 +115,11 @@ func (a *app) checkAction(ctx context.Context, b input) (cloud.Device, error) {
 		_, err := b.Care.Validate(d, b.Action)
 		return d, err
 	}
+	if b.Action == "sensor" {
+		if _, err := b.Sensor.Label(d); err != nil {
+			return d, err
+		}
+	}
 	return d, a.c.Preflight(ctx, a.token, d, b.Action, b.Portions)
 }
 func (a *app) act(ctx context.Context, b input) error {
@@ -142,12 +148,20 @@ func (a *app) act(ctx context.Context, b input) error {
 		}
 		b.Portions = 0
 	}
+	if b.Action == "sensor" {
+		label, e = b.Sensor.Label(d)
+		if e != nil {
+			return e
+		}
+	}
 	tag, e := tx.Exec(ctx, reserveCommand, b.RequestID, d.Serial, label, b.Portions)
 	if e != nil || tag.RowsAffected() != 1 || tx.Commit(ctx) != nil {
 		return errors.New("操作未发送，请检查是否重复提交或在一分钟内操作过该设备")
 	}
 	if care {
 		e = a.c.ChangeCare(ctx, a.token, d, b.Action, b.Care)
+	} else if b.Action == "sensor" {
+		e = a.c.ChangeSensor(ctx, a.token, d, b.Sensor)
 	} else if b.Action == "interval" {
 		e = a.c.ChangeInterval(ctx, a.token, d, b.Interval)
 	} else if b.Action == "nightWindow" {

@@ -54,10 +54,10 @@ func automationState(data []byte, now time.Time, maxAge time.Duration) map[strin
 		Problem   string
 		Snapshot  *cloud.Snapshot
 	}
-	_ = json.Unmarshal(data, &state)
+	err := json.Unmarshal(data, &state)
 	devices := map[string]any{}
 	result := map[string]any{"available": false, "updated_at": nil, "devices": devices}
-	if !state.Connected || state.Snapshot == nil {
+	if err != nil || !state.Connected || state.Snapshot == nil {
 		return result
 	}
 	s := state.Snapshot
@@ -89,6 +89,7 @@ func automationState(data []byte, now time.Time, maxAge time.Duration) map[strin
 				item["food_low"] = d.Settings["LackFood"]
 				item["jammed"] = d.Settings["DeviceJamStatus"]
 			}
+			item["maintenance"] = automationCare(d.Care)
 			devices[id] = item
 		}
 	}
@@ -128,4 +129,28 @@ func (a *app) withAutomation(host, key string, next http.Handler) http.Handler {
 		w.Header().Set("Content-Type", "application/json")
 		json.NewEncoder(w).Encode(automationState(data, time.Now(), a.maxAge))
 	})
+}
+
+// Stable public identifiers avoid exposing arbitrary vendor keys.
+func automationCare(items []cloud.Care) map[string]any {
+	keys := map[string]string{"message_grainBucketCleaning": "hopper", "message_InfraredWipingOfGrainOutlet": "outlet_lens", "message_sandSiloCleaning": "litter_drum", "message_toiletCleaning": "waste_bin", "message_infraredWiping": "sensor_lens"}
+	out := map[string]any{}
+	for _, v := range items {
+		key := keys[v.Key]
+		if key == "" {
+			continue
+		}
+		if _, duplicate := out[key]; duplicate {
+			out[key] = nil
+			continue
+		}
+		used, ok := countValue(v.Days).(int)
+		interval, valid := countValue(v.Interval).(int)
+		if !ok || !valid || interval == 0 {
+			out[key] = nil
+			continue
+		}
+		out[key] = map[string]any{"elapsed_days": used, "interval_days": interval, "remaining_days": interval - used, "due": used >= interval}
+	}
+	return out
 }

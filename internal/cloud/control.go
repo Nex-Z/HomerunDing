@@ -58,9 +58,9 @@ func command(d Device, action string, n int) (params, error) {
 }
 func (c *Client) Preflight(ctx context.Context, t string, d Device, action string, n int) error {
 	setting := settingName(d, action)
-	if action == "interval" {
-		if !intervalDevice(d) || n != 0 {
-			return errors.New("不支持修改清理间隔")
+	if action == "interval" || action == "sensor" {
+		if !domesticCS106(d) || n != 0 {
+			return errors.New("该设备不支持此设置")
 		}
 	} else if action == "nightWindow" {
 		if _, ok := nightOffset(d, "UTC+08:00"); !ok || n != 0 {
@@ -117,7 +117,7 @@ func (c *Client) Preflight(ctx context.Context, t string, d Device, action strin
 		}
 		return errors.New("设备存在异常，请先在官方 App 检查处理")
 	}
-	if action == "clean" || action == "fill" {
+	if action == "clean" || action == "fill" || action == "sensor" {
 		var state struct {
 			Online *bool `json:"online_status"`
 			Inside *bool `json:"cat_inside"`

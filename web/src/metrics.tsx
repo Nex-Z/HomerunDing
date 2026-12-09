@@ -1,4 +1,5 @@
 export type Settings = {
+  Sensors?: import("./sensors").Sensor[];
   NightWindow?: import("./night").NightWindow;
   Firmware?: string;
   PowerConnected?: boolean;
@@ -80,9 +81,15 @@ export function Metrics({ s }: { s: Settings }) {
     ]);
   const detection: [string, string][] = [];
   for (const [name, value] of Object.entries({
-    宠物靠近灵敏度: s.NearbySensitivity,
-    猫砂检测灵敏度: s.LitterSensitivity,
-    集便箱报满灵敏度: s.WasteSensitivity,
+    宠物靠近灵敏度: s.Sensors?.some((x) => x.Key === "DeviceMode")
+      ? undefined
+      : s.NearbySensitivity,
+    猫砂检测灵敏度: s.Sensors?.some((x) => x.Key === "ThresholdAddLitter")
+      ? undefined
+      : s.LitterSensitivity,
+    集便箱报满灵敏度: s.Sensors?.some((x) => x.Key === "Language")
+      ? undefined
+      : s.WasteSensitivity,
   })) {
     if (typeof value === "number") detection.push([name, `档位 ${value}`]);
   }

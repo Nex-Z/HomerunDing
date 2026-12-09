@@ -92,7 +92,7 @@ func (c *Client) metrics(ctx context.Context, t string, d *Device) error {
 	if w, ok := nightWindow(*d, d.Settings["TimeZoneCompose"], d.Settings["NightMode"]); ok {
 		d.Settings["NightWindow"] = w
 	}
-	return nil
+	return c.readSensors(ctx, t, d)
 }
 func maintenance(k string) bool {
 	switch k {

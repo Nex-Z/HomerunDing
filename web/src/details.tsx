@@ -1,3 +1,4 @@
+import { SensorRow, type Sensor } from "./sensors";
 import { IntervalEditor } from "./interval";
 import { CareContext } from "./care";
 import {
@@ -57,6 +58,7 @@ export function Actions({
   children,
   showSettings,
   switches,
+  sensors,
   interval,
   night,
   name,
@@ -69,6 +71,7 @@ export function Actions({
   children?: React.ReactNode;
   showSettings?: boolean;
   switches: Record<string, boolean | undefined>;
+  sensors?: Sensor[];
   interval?: { time: number; Switch: boolean };
   night?: NightWindow;
   name: string;
@@ -301,6 +304,35 @@ export function Actions({
                   }}
                 />
               )}
+              {sensors?.length ? (
+                <>
+                  <h3>感应与报满</h3>
+                  {sensors.map((item) => (
+                    <SensorRow
+                      key={item.Key}
+                      item={item}
+                      busy={busy}
+                      save={async (sensor) => {
+                        B(true);
+                        S("");
+                        try {
+                          await request("action", {
+                            family,
+                            subject,
+                            action: "sensor",
+                            sensor,
+                            confirm: true,
+                            requestID: crypto.randomUUID(),
+                          });
+                        } finally {
+                          B(false);
+                          if (logs) void history();
+                        }
+                      }}
+                    />
+                  ))}
+                </>
+              ) : null}
               {info}
             </section>
           )}

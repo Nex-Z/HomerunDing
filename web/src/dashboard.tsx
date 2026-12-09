@@ -163,6 +163,7 @@ function DeviceView({
           interval={
             d.Product === "10" && d.ModelID === "18" ? s.AutoShovel : undefined
           }
+          sensors={s.Sensors}
           night={s.NightWindow}
           quick={!full}
           href={url}

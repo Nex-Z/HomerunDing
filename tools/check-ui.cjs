@@ -182,6 +182,27 @@ async function main() {
           await p.locator(".devicePanel>.choices").getByText("设置").click();
           await check(kind + "settings");
           if (kind === "box") {
+            const sensors = p.locator(".sensorLine");
+            assert.equal(await sensors.count(), 3);
+            for (const [i, row] of (await sensors.all()).entries()) {
+              await row.click();
+              const modal = p.locator(".sensorEditor[open]");
+              assert(await modal.getByText("核对档位").isDisabled());
+              if (i === 0)
+                assert(
+                  await modal.getByText("关闭", { exact: true }).isDisabled(),
+                );
+              await modal
+                .locator("button[aria-pressed=false]:enabled")
+                .first()
+                .click();
+              await check("dialogSensor" + i);
+              await modal.getByText("核对档位").click();
+              await modal.getByText("确认保存").waitFor();
+              await check("dialogSensorReview" + i);
+              await modal.getByText("返回").click();
+              await modal.getByText("取消").click();
+            }
             await p.locator(".intervalLink").click();
             const editor = p.getByRole("dialog", { name: "调整清理间隔" });
             const input = editor.getByRole("spinbutton");

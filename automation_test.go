@@ -44,3 +44,24 @@ func TestSupplement(t *testing.T) {
 		t.Fatal(out)
 	}
 }
+func TestAutomationCare(t *testing.T) {
+	items := []cloud.Care{
+		{Key: "message_grainBucketCleaning", Days: "31", Interval: "30"},
+		{Key: "message_toiletCleaning", Days: "7", Interval: "7"},
+		{Key: "message_sandSiloCleaning", Days: "0", Interval: "15"},
+		{Key: "message_infraredWiping", Days: "", Interval: "0"},
+		{Key: "message_InfraredWipingOfGrainOutlet", Days: "1", Interval: "30"},
+		{Key: "message_InfraredWipingOfGrainOutlet", Days: "2", Interval: "30"},
+		{Key: "private-unknown", Days: "2", Interval: "30"},
+	}
+	m := automationCare(items)
+	if len(m) != 5 || m["sensor_lens"] != nil || m["outlet_lens"] != nil {
+		t.Fatal(m)
+	}
+	for k, n := range map[string]int{"hopper": -1, "waste_bin": 0, "litter_drum": 15} {
+		v := m[k].(map[string]any)
+		if v["remaining_days"] != n || v["due"] != (n <= 0) {
+			t.Fatal(v)
+		}
+	}
+}

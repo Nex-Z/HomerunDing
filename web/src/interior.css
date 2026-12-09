@@ -1310,3 +1310,35 @@
 .shell .careEditor .filters button {
   transition: none;
 }
+.sensorLine {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  gap: 8px;
+  min-height: 58px;
+  text-align: left;
+  border-bottom: 1px solid var(--line);
+}
+.sensorLine span {
+  margin-left: auto;
+  color: var(--ink);
+  font-weight: 600;
+}
+.sensorLine svg {
+  width: 18px;
+  color: var(--muted);
+}
+.sensorOptions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 9px;
+  margin-top: 20px;
+}
+.sensorOptions button {
+  min-height: 46px;
+  transition: none;
+}
+.sensorEditor .dialogHead {
+  background: #e8f3ee;
+  color: #234e42;
+}

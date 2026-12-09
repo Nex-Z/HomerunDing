@@ -12,9 +12,9 @@ type IntervalEdit struct {
 	Enabled           *bool
 }
 
-func intervalDevice(d Device) bool { return d.Product == "10" && d.ModelID == "18" && !d.IsFeeder() }
+func domesticCS106(d Device) bool { return d.Product == "10" && d.ModelID == "18" && !d.IsFeeder() }
 func (c *Client) ChangeInterval(ctx context.Context, t string, d Device, e IntervalEdit) error {
-	if !intervalDevice(d) || e.Enabled == nil || e.Previous < 1 || e.Previous > 60 || e.Minutes < 1 || e.Minutes > 60 || e.Minutes == e.Previous {
+	if !domesticCS106(d) || e.Enabled == nil || e.Previous < 1 || e.Previous > 60 || e.Minutes < 1 || e.Minutes > 60 || e.Minutes == e.Previous {
 		return errors.New("请为支持的猫砂盆选择新的清理间隔（1 至 60 分钟）")
 	}
 	read := func(minutes int) error {
