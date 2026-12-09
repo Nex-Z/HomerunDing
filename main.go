@@ -55,7 +55,14 @@ func main() {
 	automation := flag.Bool("init-automation", false, "生成家庭自动化只读密钥后退出")
 	verify := flag.Bool("verify-store", false, "只读检查数据库、会话和通知密钥后退出")
 	stderr := flag.Bool("stderr", os.Getenv("HOMERUNDING_LOG_STDERR") == "1", "将服务日志写入标准错误，交给容器或系统管理")
+	check := flag.String("check-https", "", "校验本机面板 HTTPS 和状态接口后退出，指定配置中的 IPv4")
 	flag.Parse()
+	if *check != "" {
+		if err := checkHTTPS(*dir, *check); err != nil {
+			log.Fatal(err)
+		}
+		return
+	}
 	if *automation {
 		if e := initAutomation(*dir); e != nil {
 			log.Fatal(e)

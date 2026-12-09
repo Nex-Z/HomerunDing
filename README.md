@@ -161,7 +161,7 @@ cd "$D"
 printf 'LAN_IP=%s\nAPP_UID=%s\nAPP_GID=%s\nRELEASE=first\n' \
   "$LAN_IP" "$(id -u)" "$(id -g)" > .env
 ./releases/first/homerunding -config data -init-https "$LAN_IP"
-docker compose up -d
+docker compose up -d --wait --wait-timeout 90
 docker compose ps
 ```
 
@@ -171,10 +171,23 @@ docker compose ps
 
 ## 运维与迁移
 
-- **排查**　检查 `docker compose ps` 和 `docker compose logs --tail 50`。Compose 日志每份约 5 MB，最多保留 3 份。直接启动时默认写入配置目录的 service.log，可用 `-stderr` 交给进程管理器。容器健康检查只验证 HTTPS 页面，云端连接请核对面板同步时间。
+- **排查**　检查 `docker compose ps` 和 `docker compose logs --tail 50`。Compose 日志每份约 5 MB，最多保留 3 份。直接启动时默认写入配置目录的 service.log，可用 `-stderr` 交给进程管理器。容器健康检查会读取本机配置，校验证书、访问地址和面板状态接口。尚未登录霍曼时也可以是 healthy。云端连接请核对面板同步时间。
 - **升级**　备份数据库和 data 目录。将新二进制放入新的 releases 子目录，保留执行权限。修改 .env 的 RELEASE 后执行 `docker compose up -d`。回退时切回原目录并确认数据库兼容。
 - **迁移**　使用原数据库或恢复包含应用角色和权限的备份。安全复制 server.json 和 android.json，保留原加密密钥，按需修改数据库地址。换 IP 时重新生成 HTTPS 配置。先停旧实例再启新实例，避免重复采集和推送。
 - **隐私**　会话与 Bark 配置加密保存，设备和宠物历史存于数据库。请分别妥善保护配置和备份。提交问题前遮盖手机号、设备编号、密钥、推送链接及家庭信息。
+
+### 检查 HTTPS 和升级旧版 Compose
+
+在服务目录运行以下命令。检查过程不会向霍曼发送请求，也不会输出面板密码。
+
+```sh
+. ./.env
+docker compose exec -T app /app -config /data -check-https "$LAN_IP"
+```
+
+beta.5 及更早的 Compose 模板匿名访问首页。启用默认密码后，首页返回 HTTP 401 会让旧检查误报 unhealthy。升级时同时更新二进制和服务目录的 `compose.yaml`。若自行修改过模板，保留本机配置，只合并新版 `healthcheck` 段。运行 `docker compose up -d --wait --wait-timeout 90` 重建容器。回退旧版时也要恢复旧模板。无需为健康检查开启局域网免登录。
+
+检查失败时先确认 `.env` 中的 LAN_IP、`data/remote.json` 的监听地址和证书对应同一个 IP。自签名证书有效期一年，可用 `openssl x509 -in data/cert.pem -noout -dates -fingerprint -sha256` 查看。若地址已变更或证书已过期，先备份配置再重新生成 HTTPS 文件，并在客户端重新核对指纹。
 
 ### 备份与恢复演练
 
