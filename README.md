@@ -215,8 +215,11 @@ docker compose restart app
 
 通过 HTTPS 请求 `GET /api/v1/automation`，请求头为 `Authorization: Bearer <密钥>`。即使家庭网段免登录也需要此密钥。客户端应校验证书。
 
-- `available` 为 false 时暂停依赖这些数据的自动化。单项未知值可能为 null。
+- 顶层 `status` 可为 `ok`（同步有效）、`starting`（等待首次数据）、`disconnected`（未登录）、`sync_error`（同步失败）、`stale`（超过两轮同步间隔加一分钟）、`invalid_time`（时间缺失或超前）。`updated_at` 为快照时间。只有 ok 时顶层 `available` 为 true。
+- 每台设备也有 `available`，同时满足同步有效和设备明确在线时才为 true。失效时仍可能返回上次读数。外部系统应先检查 HTTP 请求成功、设备 available 为 true、所需字段非 null，再使用读数。轮询超时也应标记不可用。不要把未知值当作零或故障解除。
 - `devices` 按稳定摘要标识索引，提供名称、类型、在线状态、告警和警告。猫砂盆提供如厕次数与余量状态，喂食器提供份数、缺粮和卡粮状态。
+- 猫砂盆另有幼猫保护 `kitten_protection`、自动清理开关 `auto_clean`。这两个值仅反映配置，不能据此判断设备是否适合立即清理。
+- Real 喂食器的 `outlet_blocked` 表示出粮口遮挡，与机械卡粮 `jammed` 分开。另有外接电源 `power_connected`、电池在位 `battery_present` 和干燥剂剩余天数 `desiccant_days`。例如要做更换提醒，可在设备可用且剩余天数从正数变为 0 时通知。
 - 每台设备的 `maintenance` 按部件索引，包含 `hopper`（粮桶）、`outlet_lens`（出粮口镜片）、`litter_drum`（砂仓）、`waste_bin`（集便箱）和 `sensor_lens`（监测镜片）。每项提供已用天数 `elapsed_days`、周期 `interval_days`、剩余天数 `remaining_days`（负数表示逾期）和是否到期 `due`。缺项或 null 表示未知。建议仅在数据可用且 due 从 false 变成 true 时通知。
 - 轮换时将密钥文件移至安全位置，重新生成并重启。请勿向采集器提供面板管理员密码。
 

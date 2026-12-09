@@ -46,6 +46,27 @@ func countValue(s string) any {
 	return n
 }
 
+// Settings are decoded from an immutable JSON snapshot. Reject unexpected
+// objects instead of forwarding arbitrary cloud fields through the read API.
+func metricBool(v any) any {
+	if b, ok := v.(bool); ok {
+		return b
+	}
+	return nil
+}
+
+func metricCount(v any) any {
+	switch n := v.(type) {
+	case float64:
+		if n >= 0 && n <= 2147483647 && n == float64(int(n)) {
+			return int(n)
+		}
+	case string:
+		return countValue(n)
+	}
+	return nil
+}
+
 // Only expose explicitly selected metrics. Never export the account snapshot,
 // credentials, household identifiers, pet profiles or raw device serials here.
 func automationState(data []byte, now time.Time, maxAge time.Duration) map[string]any {
@@ -56,13 +77,33 @@ func automationState(data []byte, now time.Time, maxAge time.Duration) map[strin
 	}
 	err := json.Unmarshal(data, &state)
 	devices := map[string]any{}
-	result := map[string]any{"available": false, "updated_at": nil, "devices": devices}
-	if err != nil || !state.Connected || state.Snapshot == nil {
+	result := map[string]any{"available": false, "status": "starting", "updated_at": nil, "devices": devices}
+	if err != nil {
+		return result
+	}
+	if !state.Connected {
+		result["status"] = "disconnected"
 		return result
 	}
 	s := state.Snapshot
+	if s == nil {
+		if state.Problem != "" {
+			result["status"] = "sync_error"
+		}
+		return result
+	}
 	result["updated_at"] = s.At
-	result["available"] = state.Problem == "" && !s.At.After(now) && now.Sub(s.At) <= maxAge
+	status := "ok"
+	switch {
+	case state.Problem != "":
+		status = "sync_error"
+	case s.At.IsZero() || s.At.After(now):
+		status = "invalid_time"
+	case now.Sub(s.At) > maxAge:
+		status = "stale"
+	}
+	result["status"] = status
+	result["available"] = status == "ok"
 	for _, f := range s.Families {
 		for _, d := range f.Devices {
 			if d.Serial == "" {
@@ -74,10 +115,14 @@ func automationState(data []byte, now time.Time, maxAge time.Duration) map[strin
 				online = d.Status == "1"
 			}
 			item := map[string]any{"name": d.Name, "online": online, "alerts": len(d.Alerts), "warnings": len(d.Warnings), "kind": "other"}
+			item["available"] = status == "ok" && online == true
 			if d.IsBox() {
 				item["kind"] = "litter_box"
 				today, _ := d.Settings["Today"].(map[string]any)
-				item["visits"] = today["num"]
+				item["visits"] = metricCount(today["num"])
+				item["kitten_protection"] = metricBool(d.Settings["KittenProtection"])
+				clean, _ := d.Settings["AutoShovel"].(map[string]any)
+				item["auto_clean"] = metricBool(clean["Switch"])
 				item["litter_ok"] = d.Margin["Drum"]
 				item["refill_ok"] = d.Margin["SandBucket"]
 				item["bin_space_ok"] = d.Margin["Dustbin"]
@@ -86,8 +131,21 @@ func automationState(data []byte, now time.Time, maxAge time.Duration) map[strin
 				item["scheduled_portions"] = countValue(d.Feed["timer"])
 				item["planned_portions"] = countValue(d.Feed["total"])
 				item["manual_portions"] = countValue(d.Feed["manual"])
-				item["food_low"] = d.Settings["LackFood"]
-				item["jammed"] = d.Settings["DeviceJamStatus"]
+				item["food_low"] = metricBool(d.Settings["LackFood"])
+				item["jammed"] = metricBool(d.Settings["DeviceJamStatus"])
+				item["power_connected"] = metricBool(d.Settings["PowerConnected"])
+				item["battery_present"] = metricBool(d.Settings["BatteryPresent"])
+				dry, _ := d.Settings["Desiccant"].(map[string]any)
+				item["desiccant_days"] = metricCount(dry["RemainingDays"])
+				item["outlet_blocked"] = nil
+				if d.Product == "8" && d.ModelID == "3" {
+					switch d.Settings["OutPutSensorStatus"] {
+					case "Normal":
+						item["outlet_blocked"] = false
+					case "Block":
+						item["outlet_blocked"] = true
+					}
+				}
 			}
 			item["maintenance"] = automationCare(d.Care)
 			devices[id] = item
