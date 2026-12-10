@@ -171,20 +171,38 @@ docker compose ps
 
 **访问边界**　主机回环端口 8787 免认证，主机上的其他进程也能操作设备。不要转发该端口。HTTPS 默认需要密码。若在 remote.json 添加 `"TrustedLAN":"192.168.1.0/24"` 并重启，该网段所有客户端都能直接控制设备。访客、反向代理或不可信容器能接入时请保留密码。不要直接暴露到公网。
 
+### 可选：在可信家庭局域网使用 HTTP
+
+若家里不需要 HTTPS，可将 `data/remote.json` 中的以下字段设为对应值，保留其他字段和证书。示例地址请换成自己的 NAS 地址及家庭网段。
+
+```json
+{
+  "Addresses": ["192.168.1.50:8788"],
+  "TrustedLAN": "192.168.1.0/24",
+  "LANHTTP": true
+}
+```
+
+首次部署也可直接创建只含以上字段的文件，权限设为 600，跳过生成证书的步骤。保持 `.env` 的 LAN_IP 与监听地址一致。使用新版二进制和配套 Compose 模板后，运行 `docker compose up -d --force-recreate --wait --wait-timeout 90`，访问 `http://192.168.1.50:8788/`。旧 HTTPS 书签需要更新。
+
+HTTP 模式只接受指定私有 IPv4 网段的直连请求，网段内免登录，其他来源返回 403。该网段的设备都能操作面板，传输内容可能被读取或修改，包括输入的霍曼登录凭据和通知配置。仅用于可信网络，不要开放公网端口或通过代理转发。面板到霍曼云的连接仍使用 HTTPS。带密钥的家庭自动化接口仅在 HTTPS 模式提供。
+
+恢复 HTTPS 时关闭 LANHTTP，确保原密码和证书有效，按需移除 TrustedLAN 后重建容器。若从未生成过证书，先备份并移走手写的 remote.json，再按上面的初始化步骤生成 HTTPS 配置。
+
 ## 运维与迁移
 
-- **排查**　检查 `docker compose ps` 和 `docker compose logs --tail 50`。Compose 日志每份约 5 MB，最多保留 3 份。直接启动时默认写入配置目录的 service.log，可用 `-stderr` 交给进程管理器。容器健康检查会读取本机配置，校验证书、访问地址和面板状态接口。尚未登录霍曼时也可以是 healthy。云端连接请核对面板同步时间。
+- **排查**　检查 `docker compose ps` 和 `docker compose logs --tail 50`。Compose 日志每份约 5 MB，最多保留 3 份。直接启动时默认写入配置目录的 service.log，可用 `-stderr` 交给进程管理器。容器健康检查按本机配置检查访问地址和面板状态接口，HTTPS 模式还会校验证书。尚未登录霍曼时也可以是 healthy。云端连接请核对面板同步时间。
 - **升级**　备份数据库和 data 目录。将新二进制放入新的 releases 子目录，保留执行权限。修改 .env 的 RELEASE 后执行 `docker compose up -d`。回退时切回原目录并确认数据库兼容。
 - **迁移**　使用原数据库或恢复包含应用角色和权限的备份。安全复制 server.json 和 android.json，保留原加密密钥，按需修改数据库地址。换 IP 时重新生成 HTTPS 配置。先停旧实例再启新实例，避免重复采集和推送。
 - **隐私**　会话与 Bark 配置加密保存，设备和宠物历史存于数据库。请分别妥善保护配置和备份。提交问题前遮盖手机号、设备编号、密钥、推送链接及家庭信息。
 
-### 检查 HTTPS 和升级旧版 Compose
+### 检查面板和升级旧版 Compose
 
 在服务目录运行以下命令。检查过程不会向霍曼发送请求，也不会输出面板密码。
 
 ```sh
 . ./.env
-docker compose exec -T app /app -config /data -check-https "$LAN_IP"
+docker compose exec -T app /app -config /data -check-panel "$LAN_IP"
 ```
 
 beta.5 及更早的 Compose 模板匿名访问首页。启用默认密码后，首页返回 HTTP 401 会让旧检查误报 unhealthy。升级时同时更新二进制和服务目录的 `compose.yaml`。若自行修改过模板，保留本机配置，只合并新版 `healthcheck` 段。运行 `docker compose up -d --wait --wait-timeout 90` 重建容器。回退旧版时也要恢复旧模板。无需为健康检查开启局域网免登录。

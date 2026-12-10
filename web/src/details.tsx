@@ -1,3 +1,4 @@
+import { requestID } from "./utils";
 import { CommandReview, localTime, type Review } from "./command-review";
 import { LitterEditor } from "./litter";
 import { ToleranceEditor, type WeightPreview } from "./tolerance";
@@ -187,7 +188,7 @@ export function Actions({
         action,
         portions: portions ? n : 0,
         confirm: true,
-        requestID: crypto.randomUUID(),
+        requestID: requestID(),
       });
       S(
         setting
@@ -410,7 +411,7 @@ export function Actions({
                         action: "interval",
                         interval: edit,
                         confirm: true,
-                        requestID: crypto.randomUUID(),
+                        requestID: requestID(),
                       });
                       S(
                         "已回读确认清理间隔为 " +
@@ -440,7 +441,7 @@ export function Actions({
                         action: "nightWindow",
                         night: edit,
                         confirm: true,
-                        requestID: crypto.randomUUID(),
+                        requestID: requestID(),
                       });
                       S("已回读确认夜间时段，原开关状态保持不变。");
                     } catch (e) {
@@ -470,7 +471,7 @@ export function Actions({
                             action: "sensor",
                             sensor,
                             confirm: true,
-                            requestID: crypto.randomUUID(),
+                            requestID: requestID(),
                           });
                         } finally {
                           B(false);
@@ -502,7 +503,7 @@ export function Actions({
                         action: "litter",
                         litter: { Name, Previous, Custom },
                         confirm: save,
-                        requestID: crypto.randomUUID(),
+                        requestID: requestID(),
                       });
                     } finally {
                       B(false);
@@ -526,7 +527,7 @@ export function Actions({
                         action: "tolerance",
                         tolerance: edit,
                         confirm: true,
-                        requestID: crypto.randomUUID(),
+                        requestID: requestID(),
                       });
                     } finally {
                       B(false);
@@ -551,7 +552,7 @@ export function Actions({
                     action,
                     care,
                     confirm: true,
-                    requestID: crypto.randomUUID(),
+                    requestID: requestID(),
                   });
                 } finally {
                   B(false);

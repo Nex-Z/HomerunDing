@@ -15,7 +15,7 @@ services:
       HOMERUNDING_LOG_STDERR: "1"
     command: ["/app", "-config", "/data"]
     healthcheck:
-      test: ["CMD", "/app", "-config", "/data", "-check-https", "${LAN_IP:?set LAN_IP}"]
+      test: ["CMD", "/app", "-config", "/data", "-check-panel", "${LAN_IP:?set LAN_IP}"]
       interval: 30s
       timeout: 5s
       retries: 3

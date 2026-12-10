@@ -19,4 +19,5 @@ export COMPOSE_PROJECT_NAME="install-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
 trap 'docker compose down' EXIT
 docker compose up -d --wait --wait-timeout 90
 test "$(curl --noproxy '*' --cacert data/cert.pem -sS -o /dev/null -w '%{http_code}' https://127.0.0.1:8788/)" = 401
+docker compose exec -T app /app -config /data -check-panel "$LAN_IP"
 docker compose exec -T app /app -config /data -check-https "$LAN_IP"

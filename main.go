@@ -56,7 +56,14 @@ func main() {
 	verify := flag.Bool("verify-store", false, "只读检查数据库、会话和通知密钥后退出")
 	stderr := flag.Bool("stderr", os.Getenv("HOMERUNDING_LOG_STDERR") == "1", "将服务日志写入标准错误，交给容器或系统管理")
 	check := flag.String("check-https", "", "校验本机面板 HTTPS 和状态接口后退出，指定配置中的 IPv4")
+	panelCheck := flag.String("check-panel", "", "按配置检查本机面板状态接口，指定监听 IPv4")
 	flag.Parse()
+	if *panelCheck != "" {
+		if err := checkPanel(*dir, *panelCheck, false); err != nil {
+			log.Fatal(err)
+		}
+		return
+	}
 	if *check != "" {
 		if err := checkHTTPS(*dir, *check); err != nil {
 			log.Fatal(err)

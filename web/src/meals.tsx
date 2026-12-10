@@ -1,3 +1,4 @@
+import { requestID } from "./utils";
 import { useRef, useState } from "react";
 import { Button } from "./components/ui/button";
 import type { Device } from "./main";
@@ -80,7 +81,7 @@ export function Schedule({
         base,
         meals: draft,
         confirm: true,
-        requestID: crypto.randomUUID(),
+        requestID: requestID(),
       });
       set(undefined);
       N("已保存，设备回读的周期计划与提交内容一致。");

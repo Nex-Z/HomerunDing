@@ -1,3 +1,4 @@
+import { requestID } from "./utils";
 import { useState, useRef } from "react";
 import { ChevronRight, Plus, Minus, Clock3, Trash2 } from "lucide-react";
 import { Button } from "./components/ui/button";
@@ -84,7 +85,7 @@ export function OneTimePlans({
           Delete: kind === "delete",
         },
         confirm,
-        requestID: crypto.randomUUID(),
+        requestID: requestID(),
       });
       if (!confirm) {
         setReview(kind);

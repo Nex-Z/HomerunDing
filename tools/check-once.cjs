@@ -9,6 +9,8 @@ async function main() {
   const browser = await chromium.launch({ channel: "chrome" });
   try {
     for (const width of [320, 1366]) {
+      const origin =
+        width === 320 ? "http://panel.invalid" : "https://panel.invalid";
       const page = await browser.newPage({
         viewport: { width, height: 760 },
         serviceWorkers: "block",
@@ -93,7 +95,7 @@ async function main() {
       await page.route("**/*", async (route) => {
         const r = route.request(),
           u = new URL(r.url());
-        if (u.origin !== "https://panel.invalid") return route.abort();
+        if (u.origin !== origin) return route.abort();
         if (
           u.pathname === "/api/report-cache" ||
           u.pathname === "/api/report"
@@ -173,7 +175,7 @@ async function main() {
         if (!file.startsWith(root + path.sep)) return route.abort();
         return route.fulfill({ path: file });
       });
-      await page.goto("https://panel.invalid/#device/demo");
+      await page.goto(origin + "/#device/demo");
       const click = (name) =>
         page.getByRole("button", { name, exact: true }).click();
       await page.getByText("已存活动").waitFor();
@@ -199,6 +201,10 @@ async function main() {
       }
       await click("全部动态");
       assert.equal(await page.locator(".timeline li").count(), 5);
+      assert.equal(
+        await page.evaluate(() => window.isSecureContext),
+        width !== 320,
+      );
       await click("出粮口遮挡");
       await click("操作日志");
       await click("查看设备动态并核对");
@@ -271,6 +277,10 @@ async function main() {
       for (const w of writes) {
         assert.equal(w.once.Before.ID, id);
         assert(w.confirm && w.requestID);
+        assert.match(
+          w.requestID,
+          /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/,
+        );
       }
       assert.equal(writes[0].once.Next.Enabled, false);
       assert.equal(writes[1].once.Delete, true);
@@ -343,7 +353,7 @@ async function main() {
           },
         });
       });
-      await page.goto("https://panel.invalid/#pet/1");
+      await page.goto(origin + "/#pet/1");
       state.snapshot.Families[0].Devices.push({
         Serial: "box",
         Name: "猫砂盆",
