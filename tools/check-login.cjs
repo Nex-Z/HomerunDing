@@ -69,6 +69,15 @@ async function main() {
         return route.fulfill({ path: file });
       });
       await page.goto("https://panel.invalid/");
+      const hint = page.locator(".accountHint");
+      await hint.getByText("如何给面板单独登录？").click();
+      assert.match(await hint.innerText(), /家庭共享/);
+      assert.ok(
+        await page.evaluate(
+          () => document.documentElement.scrollWidth <= innerWidth,
+        ),
+      );
+      await hint.locator("summary").click();
       const click = (name) =>
         page.getByRole("button", { name, exact: true }).click();
       const phone = page.locator("#phone"),

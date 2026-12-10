@@ -241,6 +241,15 @@ function App() {
                   ? "仅连接国内服务区。邮箱登录尚待实机验证。"
                   : "使用霍曼宠物 App 的大陆手机号登录。"}
               </p>
+              <aside className="accountHint">
+                手机和面板共用账号，可能导致另一端退出登录。
+                <details>
+                  <summary>如何给面板单独登录？</summary>
+                  手机保留主账号。在霍曼 App「我的 → 家庭共享」中邀请另一个账号。只查看可选普通成员，需要控制设备可选管理员（也能管理成员）。用新账号接受邀请后，在这里登录新账号。
+                  <br />
+                  如果首页为空，请切换到有设备的共享家庭，无需重新绑定设备。
+                </details>
+              </aside>
               <div className="tabs">
                 {["sms", "password", "email"].map((m) => (
                   <button

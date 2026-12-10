@@ -424,7 +424,13 @@ export function Dashboard({
   warning: string;
 }) {
   const [route, R] = useState(location.hash.slice(1) || "home"),
-    [family, F] = useState(""),
+    [family, F] = useState(() => {
+      try {
+        return localStorage.getItem("homerunding.family") || "";
+      } catch {
+        return "";
+      }
+    }),
     [filter, setFilter] = useState<{ family: string; room: string }>(),
     [selected, D] = useState("");
   useEffect(() => {
@@ -436,7 +442,10 @@ export function Dashboard({
     return () => removeEventListener("hashchange", change);
   }, []);
   const families = state.snapshot?.Families || [],
-    f = families.find((x) => x.ID === family) || families[0],
+    f =
+      families.find((x) => x.ID === family) ||
+      families.find((x) => x.Devices?.length) ||
+      families[0],
     devices = f?.Devices || [],
     pets = f?.Pets || [];
   const [page, id] = route.split("/"),
@@ -551,12 +560,19 @@ export function Dashboard({
               value={f.ID}
               onChange={(e) => {
                 F(e.target.value);
+                D("");
+                setFilter(undefined);
+                try {
+                  localStorage.setItem("homerunding.family", e.target.value);
+                } catch {
+                  /* Storage may be disabled. Keep the in-memory selection. */
+                }
                 location.hash = "home";
               }}
             >
               {families.map((x) => (
                 <option key={x.ID} value={x.ID}>
-                  {x.Name}
+                  {x.Name} · {x.Devices?.length ?? 0} 台设备
                 </option>
               ))}
             </select>

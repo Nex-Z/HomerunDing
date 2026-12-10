@@ -47,6 +47,14 @@ async function main() {
           At: new Date().toISOString(),
           Families: [
             {
+              ID: "empty",
+              Name: "家庭",
+              Devices: [],
+              Pets: [],
+              PetIDs: [],
+              Warnings: [],
+            },
+            {
               ID: "demo",
               Name: "家庭",
               Devices: [device],
@@ -354,7 +362,7 @@ async function main() {
         });
       });
       await page.goto(origin + "/#pet/1");
-      state.snapshot.Families[0].Devices.push({
+      state.snapshot.Families[1].Devices.push({
         Serial: "box",
         Name: "猫砂盆",
         Available: ["clean"],
@@ -382,6 +390,20 @@ async function main() {
       assert.equal(await page.locator(".sharedVisit").count(), 1);
       assert.equal(deviceReads, 1);
       assert.equal(petReads, 1);
+      assert.deepEqual(errors, []);
+      const family = page.locator(".choose select");
+      assert.equal(await family.inputValue(), "demo");
+      await family.selectOption("empty");
+      await page.reload();
+      assert.equal(await family.inputValue(), "empty");
+      await family.selectOption("demo");
+      await page.reload();
+      assert.equal(await family.inputValue(), "demo");
+      await page.evaluate(() =>
+        localStorage.setItem("homerunding.family", "gone"),
+      );
+      await page.reload();
+      assert.equal(await family.inputValue(), "demo");
       assert.deepEqual(errors, []);
       await page.close();
       console.log(width, "isolated plan and history checks passed");

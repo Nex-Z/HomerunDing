@@ -17,7 +17,7 @@ type expiryNotice struct {
 	Pending  bool
 }
 
-const expiryText = "霍曼登录已失效，设备同步和自动提醒已暂停。请在面板重新登录，历史记录仍保留。"
+const expiryText = "霍曼登录已失效，设备同步和自动提醒已暂停。历史记录仍保留。请重新登录面板。若手机也在用同一账号，建议通过家庭共享给面板单独登录。"
 
 func (a *app) markExpired(ctx context.Context, tx pgx.Tx, now time.Time) error {
 	var revision int64
