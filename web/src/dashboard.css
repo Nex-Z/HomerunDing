@@ -132,6 +132,25 @@ body {
   text-align: center;
   border-radius: 20px;
 }
+/* Leave space for the centered navigation at tablet widths. */
+@media (min-width: 761px) {
+  .brandArea {
+    max-width: calc(50% - 196px);
+  }
+}
+@media (min-width: 761px) and (max-width: 900px) {
+  .top .topInner nav {
+    position: static;
+    transform: none;
+  }
+  .topInner .brandArea {
+    max-width: 200px;
+  }
+  .topInner nav a {
+    padding-inline: 10px;
+  }
+}
+
 .workspace {
   margin: 30px auto 64px;
 }
@@ -214,6 +233,10 @@ body {
 }
 .sectionTitle small {
   gap: 6px;
+}
+.sectionTitle small.staleSync {
+  color: #902c10;
+  font-weight: 600;
 }
 .machineGrid,
 .petGrid {

@@ -1,8 +1,11 @@
+import { SyncStatus } from "./sync-status";
 import { CareRow } from "./care";
 import { Confirm } from "./confirm";
 import { Schedule } from "./meals";
 import { OneTimePlans } from "./once";
-import { useState, useEffect } from "react";
+import { useState } from "react";
+import { FamilySwitcher } from "./family-switcher";
+import { detailLink, useFamilyRoute } from "./family-route";
 import {
   House,
   PawPrint,
@@ -15,8 +18,6 @@ import {
   LogOut,
   Clock3,
   TriangleAlert,
-  Wifi,
-  ChevronDown,
   CalendarDays,
   Box,
   Wrench,
@@ -30,6 +31,7 @@ import { Metrics } from "./metrics";
 import { Bark } from "./bark";
 import "./dashboard.css";
 import "./interior.css";
+import "./family-switcher.css";
 
 const tabs = [
   ["home", "首页", House],
@@ -77,20 +79,20 @@ function DeviceView({
   d,
   f,
   full = false,
+  care = false,
 }: {
   d: Device;
   f: Family;
   full?: boolean;
+  care?: boolean;
 }) {
   const s = d.Settings || {},
     box = d.Available?.includes("clean"),
     feed = d.Available?.includes("feed");
-  const url = "#device/" + encodeURIComponent(d.Serial),
+  const url = detailLink("device", d.Serial, f.ID),
     warnings = alerts(d),
     alertLabel = blockedOutlet(d) ? "出粮口遮挡" : warnings.length + " 条提醒";
-  const [tab, T] = useState(
-    location.hash === url + "/care" ? "care" : "overview",
-  );
+  const [tab, setTab] = useState(care ? "care" : "overview");
   const sections: Record<string, string> = { overview: "概览" };
   if (feed) sections.plan = "喂食计划";
   else if (box && d.Product === "10" && d.ModelID === "18")
@@ -160,7 +162,7 @@ function DeviceView({
               : "暂无最近活动"}
           {warnings.length > 0 &&
             (full ? (
-              <button className="alertCount" onClick={() => T("care")}>
+              <button className="alertCount" onClick={() => setTab("care")}>
                 <TriangleAlert />
                 {alertLabel}
               </button>
@@ -198,7 +200,12 @@ function DeviceView({
           href={url}
           nav={
             full ? (
-              <Choice label="设备栏目" items={sections} value={tab} set={T} />
+              <Choice
+                label="设备栏目"
+                items={sections}
+                value={tab}
+                set={setTab}
+              />
             ) : null
           }
           showSettings={tab === "settings"}
@@ -359,7 +366,7 @@ function DeviceView({
                     (d.Product === "10" && d.ModelID === "18" ? (
                       <button
                         className="sensorLine"
-                        onClick={() => T("settings")}
+                        onClick={() => setTab("settings")}
                       >
                         当前猫砂<span>{s.LitterType} · 去设置</span>
                       </button>
@@ -423,33 +430,19 @@ export function Dashboard({
   notify: () => void;
   warning: string;
 }) {
-  const [route, R] = useState(location.hash.slice(1) || "home"),
-    [family, F] = useState(() => {
-      try {
-        return localStorage.getItem("homerunding.family") || "";
-      } catch {
-        return "";
-      }
-    }),
-    [filter, setFilter] = useState<{ family: string; room: string }>(),
-    [selected, D] = useState("");
-  useEffect(() => {
-    const change = () => {
-      R(location.hash.slice(1) || "home");
-      window.scrollTo(0, 0);
-    };
-    addEventListener("hashchange", change);
-    return () => removeEventListener("hashchange", change);
-  }, []);
-  const families = state.snapshot?.Families || [],
-    f =
-      families.find((x) => x.ID === family) ||
-      families.find((x) => x.Devices?.length) ||
-      families[0],
-    devices = f?.Devices || [],
+  const families = state.snapshot?.Families || [];
+  const {
+    page,
+    id,
+    section,
+    family: f,
+    selectFamily,
+  } = useFamilyRoute(families);
+  const [filter, setFilter] = useState<{ family: string; room: string }>();
+  const [selected, setSelectedDevice] = useState("");
+  const devices = f?.Devices || [],
     pets = f?.Pets || [];
-  const [page, id] = route.split("/"),
-    active = page === "device" ? "home" : page === "pet" ? "pets" : page;
+  const active = page === "device" ? "home" : page === "pet" ? "pets" : page;
   const roomOf = (d: Device) => d.Room?.trim() || "";
   const rooms = [...new Set(devices.map(roomOf))];
   const room =
@@ -462,7 +455,7 @@ export function Dashboard({
   const visible =
     room === null ? devices : devices.filter((d) => roomOf(d) === room);
   const device = devices.find((x) => encodeURIComponent(x.Serial) === id),
-    pet = f?.PetIDs?.indexOf(id) ?? -1;
+    pet = f?.PetIDs?.findIndex((item) => encodeURIComponent(item) === id) ?? -1;
   const count = devices.reduce((n, d) => n + alerts(d).length, 0),
     online = devices.filter((d) => d.Status === "1").length;
   const current = devices.find((d) => d.Serial === selected) || devices[0];
@@ -485,10 +478,10 @@ export function Dashboard({
       返回{page === "pet" ? "宠物" : "首页"}
     </a>
   );
-  const petGrid = (
+  const petGrid = f && (
     <div className="petGrid">
       {pets.map((name, i) => (
-        <a key={f.PetIDs[i] || i} href={"#pet/" + f.PetIDs[i]}>
+        <a key={f.PetIDs[i] || i} href={detailLink("pet", f.PetIDs[i], f.ID)}>
           <Face index={i} />
           <div>
             <b>{name || "未命名宠物"}</b>
@@ -511,14 +504,30 @@ export function Dashboard({
       ))}
     </div>
   );
+  const switcher = (families.length > 1 || (!f && families.length > 0)) && (
+    <FamilySwitcher
+      home={page === "home"}
+      families={families}
+      current={f}
+      onChange={(id) => {
+        setSelectedDevice("");
+        setFilter(undefined);
+        selectFamily(id);
+      }}
+    />
+  );
+  const headerSwitcher = page !== "home" && switcher;
   return (
     <div className="shell">
       <header className="top">
         <div className="topInner">
-          <a href="#home" className="wordmark">
-            <Art kind="mascot" />
-            HomerunDing
-          </a>
+          <div className="brandArea">
+            <a href="#home" className="wordmark" aria-label="HomerunDing 首页">
+              <Art kind="mascot" />
+              {!headerSwitcher && "HomerunDing"}
+            </a>
+            {headerSwitcher}
+          </div>
           <nav aria-label="主导航">
             {tabs.map(([key, label, Icon]) => (
               <a
@@ -553,32 +562,6 @@ export function Dashboard({
             {warning}
           </p>
         )}
-        {families.length > 1 && (
-          <label className="choose">
-            切换家庭
-            <select
-              value={f.ID}
-              onChange={(e) => {
-                F(e.target.value);
-                D("");
-                setFilter(undefined);
-                try {
-                  localStorage.setItem("homerunding.family", e.target.value);
-                } catch {
-                  /* Storage may be disabled. Keep the in-memory selection. */
-                }
-                location.hash = "home";
-              }}
-            >
-              {families.map((x) => (
-                <option key={x.ID} value={x.ID}>
-                  {x.Name} · {x.Devices?.length ?? 0} 台设备
-                </option>
-              ))}
-            </select>
-            <ChevronDown />
-          </label>
-        )}
         {page === "home" ? (
           <>
             <section className="welcome">
@@ -587,7 +570,7 @@ export function Dashboard({
                   <CalendarDays />
                   {date}
                 </span>
-                <h1>{f?.Name || "我的家庭"}</h1>
+                {switcher || <h1>{f?.Name || "我的家庭"}</h1>}
                 <p>
                   {pets.length} 只宠物 <i /> {online} / {devices.length}{" "}
                   台设备在线
@@ -599,12 +582,9 @@ export function Dashboard({
             </section>
             <div className="sectionTitle">
               <h2>我的设备</h2>
-              <small>
-                <Wifi />
-                {busy ? "同步中…" : sync + " 已同步"}
-              </small>
+              <SyncStatus at={state.snapshot?.At} syncing={busy === "sync"} />
             </div>
-            {rooms.length > 1 && (
+            {f && rooms.length > 1 && (
               <div
                 className="roomFilter"
                 role="group"
@@ -631,9 +611,8 @@ export function Dashboard({
               </div>
             )}
             <div className="machineGrid">
-              {visible.map((d) => (
-                <DeviceView key={d.Serial} d={d} f={f} />
-              ))}
+              {f &&
+                visible.map((d) => <DeviceView key={d.Serial} d={d} f={f} />)}
             </div>
             {!devices.length && <p>暂无设备，请确认家庭或刷新同步。</p>}
             {f?.Warnings?.map((x) => (
@@ -650,10 +629,16 @@ export function Dashboard({
             </div>
             {petGrid}
           </>
-        ) : page === "device" && device ? (
+        ) : page === "device" && f && device ? (
           <div className="narrow">
             {back}
-            <DeviceView key={device.Serial} full d={device} f={f} />
+            <DeviceView
+              key={JSON.stringify([f.ID, device.Serial, section])}
+              care={section === "care"}
+              full
+              d={device}
+              f={f}
+            />
           </div>
         ) : page === "pets" ? (
           <>
@@ -664,7 +649,7 @@ export function Dashboard({
             />
             {petGrid}
           </>
-        ) : page === "pet" && pet >= 0 ? (
+        ) : page === "pet" && f && pet >= 0 ? (
           <div className="narrow">
             {back}
             <article className="surface">
@@ -703,7 +688,7 @@ export function Dashboard({
                   {pets.map((name, i) => (
                     <a
                       key={f.PetIDs[i]}
-                      href={"#pet/" + f.PetIDs[i]}
+                      href={detailLink("pet", f.PetIDs[i], f.ID)}
                       aria-current={i === pet ? "page" : undefined}
                     >
                       <Face index={i} />
@@ -714,9 +699,9 @@ export function Dashboard({
               )}
 
               <Reports
-                key={id}
+                key={JSON.stringify([f.ID, id])}
                 family={f.ID}
-                subject={id}
+                subject={f.PetIDs[pet]}
                 pet
                 devices={f.Devices ?? []}
                 initial
@@ -735,7 +720,7 @@ export function Dashboard({
                 <button
                   key={d.Serial}
                   aria-pressed={current === d}
-                  onClick={() => D(d.Serial)}
+                  onClick={() => setSelectedDevice(d.Serial)}
                 >
                   <Art
                     kind={
@@ -750,7 +735,7 @@ export function Dashboard({
                 </button>
               ))}
             </div>
-            {current && (
+            {f && current && (
               <article className="surface">
                 <Reports
                   key={current.Serial}
@@ -767,22 +752,23 @@ export function Dashboard({
             {back}
             <Hero title="设备提醒" sub={count + " 条提醒待查看"} />
             {!count && <Empty>暂无提醒</Empty>}
-            {devices
-              .filter((d) => alerts(d).length)
-              .map((d) => (
-                <article className="surface reminders" key={d.Serial}>
-                  <a href={"#device/" + encodeURIComponent(d.Serial) + "/care"}>
-                    {d.Name}
-                    <ChevronRight />
-                  </a>
-                  {alerts(d).map((x, i) => (
-                    <p className="noticeLine" key={i}>
-                      <TriangleAlert />
-                      {x}
-                    </p>
-                  ))}
-                </article>
-              ))}
+            {f &&
+              devices
+                .filter((d) => alerts(d).length)
+                .map((d) => (
+                  <article className="surface reminders" key={d.Serial}>
+                    <a href={detailLink("device", d.Serial, f.ID, true)}>
+                      {d.Name}
+                      <ChevronRight />
+                    </a>
+                    {alerts(d).map((x, i) => (
+                      <p className="noticeLine" key={i}>
+                        <TriangleAlert />
+                        {x}
+                      </p>
+                    ))}
+                  </article>
+                ))}
           </div>
         ) : page === "settings" ? (
           <div className="narrow">
@@ -811,7 +797,12 @@ export function Dashboard({
             </article>
           </div>
         ) : (
-          back
+          <div className="narrow">
+            {back}
+            <p role="status">
+              找不到对应的家庭、设备或宠物，请切换家庭或重新同步。
+            </p>
+          </div>
         )}
       </main>
     </div>

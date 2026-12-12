@@ -59,64 +59,6 @@ func lookupSnapshot(snapshot *cloud.Snapshot, b input) (cloud.Device, bool) {
 	return cloud.Device{}, false
 }
 
-type report struct {
-	RecordedDays []string `json:",omitempty"`
-	At           time.Time
-	Rows         json.RawMessage
-	Warning      string
-}
-
-func (a *app) report(ctx context.Context, b input) (report, error) {
-	d, ok := a.lookup(b)
-	if !ok {
-		return report{}, errors.New("请先同步家庭")
-	}
-	var rows any
-	var err error
-	switch b.Metric {
-	case "history":
-		return a.history(ctx, b)
-	case "petEvents":
-		rows, err = a.c.PetEvents(ctx, a.token, b.Subject, b.Period)
-	case "events":
-		rows, err = a.c.Events(ctx, a.token, d.Serial, b.Period)
-	case "weight", "toilet", "device":
-		rows, err = a.c.Trend(ctx, a.token, b.Subject, b.Metric, b.Period)
-	default:
-		return report{}, errors.New("不支持的统计项目")
-	}
-	if errors.Is(err, cloud.ErrSession) {
-		return report{}, err
-	}
-	var r report
-	if err != nil {
-		cached, e := a.savedReport(ctx, b)
-		r = cached
-		if e != nil {
-			return report{}, err
-		}
-		r.Warning = "云端查询失败，显示上次保存的数据"
-		return r, nil
-	}
-	if events, ok := rows.([]cloud.Event); ok {
-		var prior []cloud.Event
-		e := a.db.QueryRow(ctx, "select payload from ding.reports where family=$1 and subject=$2 and metric=$3 and period=$4", b.Family, b.Subject, b.Metric, b.Period).Scan(&prior)
-		if e == nil {
-			rows = mergeEvents(events, prior)
-		}
-	}
-	r.At = time.Now().UTC()
-	r.Rows, err = json.Marshal(rows)
-	if err != nil {
-		return report{}, err
-	}
-	_, err = a.db.Exec(ctx, `insert into ding.reports(family,subject,metric,period,fetched_at,payload) values($1,$2,$3,$4,$5,$6)
- on conflict(family,subject,metric,period) do update set fetched_at=excluded.fetched_at,payload=excluded.payload`, b.Family, b.Subject, b.Metric, b.Period, r.At, r.Rows)
-	if err != nil {
-		r.Warning = "数据已获取，但未能保存历史副本"
-	}
-	return r, nil
-}
 func (a *app) checkAction(ctx context.Context, b input) (cloud.Device, error) {
 	d, ok := a.lookup(b)
 	if !ok || d.Serial == "" || b.Metric != "" {
@@ -205,6 +147,7 @@ func (a *app) act(ctx context.Context, b input, received time.Time) error {
 		// A delayed commit can outlive the confirmation. Log this as not sent.
 		return a.finishCommand(ctx, b, e)
 	}
+	a.invalidateReads() // Invalidate pre-command reads even if the outcome is unknown.
 	if care {
 		e = a.c.ChangeCare(ctx, a.token, d, b.Action, b.Care)
 	} else if b.Action == "once" {

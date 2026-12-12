@@ -5,6 +5,110 @@ const { chromium } = require(
   assert = require("node:assert/strict"),
   path = require("node:path");
 const root = path.resolve(__dirname, "../web/dist");
+async function switchFamily(page, id) {
+  await page.locator(".familyTrigger").click();
+  const dialog = page.getByRole("dialog", { name: "切换家庭" });
+  await dialog.locator(`button[data-family="${id}"]`).click();
+  await dialog.waitFor({ state: "hidden" });
+}
+
+async function checkFamilyList(page, state) {
+  const trigger = page.locator(".familyTrigger");
+  await page.evaluate((next) => {
+    const families = next.snapshot.Families;
+    families[1].Name = "小满和月饼的家".repeat(6);
+    families.unshift(
+      ...Array.from({ length: 18 }, (_, index) => ({
+        ...families[0],
+        ID: "other-" + index,
+        Name: "家庭 " + index,
+      })),
+    );
+    window.updatePanel(next);
+  }, state);
+  await trigger.filter({ hasText: "小满" }).click();
+  const list = page.locator(".familyList");
+  await list.locator('[aria-pressed="true"]:focus').waitFor();
+  assert(
+    await list.evaluate((el) => {
+      const current = el
+        .querySelector('[aria-pressed="true"]')
+        .getBoundingClientRect();
+      const bounds = el.getBoundingClientRect();
+      return (
+        el.scrollTop > 0 &&
+        el.scrollWidth <= el.clientWidth &&
+        current.top >= bounds.top - 1 &&
+        current.bottom <= bounds.bottom + 1 &&
+        document.documentElement.scrollWidth <= innerWidth
+      );
+    }),
+  );
+  await page.getByRole("button", { name: "关闭家庭选择" }).click();
+  await list.waitFor({ state: "hidden" });
+  await page.evaluate((next) => window.updatePanel(next), state);
+}
+
+async function checkRestrictedStorage(page, origin, state) {
+  await page.route("**/api/bark", (route) =>
+    route.fulfill({
+      json: { Configured: false, Server: "", History: [], Rules: {} },
+    }),
+  );
+  await page.addInitScript(() => {
+    for (const key of ["localStorage", "sessionStorage"])
+      Object.defineProperty(window, key, {
+        get() {
+          throw new DOMException("Storage blocked", "SecurityError");
+        },
+      });
+    window.deliveries = [];
+    window.Notification = class {
+      static permission = "granted";
+      static async requestPermission() {
+        return "granted";
+      }
+      constructor(_, options) {
+        window.deliveries.push(options.body);
+      }
+    };
+  });
+  await page.goto(origin + "/");
+  await page.reload();
+  const family = page.locator(".familyTrigger");
+  await family.waitFor();
+  await page.evaluate((next) => {
+    next.snapshot.At = new Date(Date.now() - 5 * 60000).toISOString();
+    window.updatePanel(next);
+  }, state);
+  await page
+    .locator(".staleSync")
+    .filter({ hasText: "5 分钟前同步" })
+    .waitFor();
+  await switchFamily(page, "empty");
+  assert.equal(await family.getAttribute("data-family"), "empty");
+  await switchFamily(page, "demo");
+  await page.goto(origin + "/#settings");
+  await page.getByRole("button", { name: "开启页面通知" }).click();
+  await page.getByRole("button", { name: "关闭页面通知" }).waitFor();
+  const messages = await page.evaluate((next) => {
+    const device = next.snapshot.Families[1].Devices[0];
+    for (const alerts of [["A"], ["B", "A"], ["A", "B"], ["B"], [], ["B"]]) {
+      device.Alerts = alerts;
+      window.updatePanel(next);
+    }
+    device.Serial = "another";
+    window.updatePanel(next);
+    return window.deliveries;
+  }, state);
+  assert.deepEqual(messages, [
+    "喂食器 · A",
+    "喂食器 · B",
+    "喂食器 · B",
+    "喂食器 · B",
+  ]);
+}
+
 async function main() {
   const browser = await chromium.launch({ channel: "chrome" });
   try {
@@ -391,19 +495,49 @@ async function main() {
       assert.equal(deviceReads, 1);
       assert.equal(petReads, 1);
       assert.deepEqual(errors, []);
-      const family = page.locator(".choose select");
-      assert.equal(await family.inputValue(), "demo");
-      await family.selectOption("empty");
+      const family = page.locator(".familyTrigger");
+      assert.equal(await family.getAttribute("data-family"), "demo");
+      await family.press("Enter");
+      const picker = page.getByRole("dialog", { name: "切换家庭" });
+      await picker.waitFor();
+      await picker.locator('[aria-pressed="true"]:focus').waitFor();
+      await page.keyboard.press("Escape");
+      await picker.waitFor({ state: "hidden" });
+      assert(await family.evaluate((el) => el === document.activeElement));
+      await switchFamily(page, "empty");
+      await page.waitForURL("**/#home");
+      await page.goBack();
+      await page.locator(".profile").waitFor();
+      assert.equal(await family.getAttribute("data-family"), "demo");
+      await page.goForward();
+      await page.waitForURL("**/#home");
       await page.reload();
-      assert.equal(await family.inputValue(), "empty");
-      await family.selectOption("demo");
+      assert.equal(await family.getAttribute("data-family"), "empty");
+      await switchFamily(page, "demo");
       await page.reload();
-      assert.equal(await family.inputValue(), "demo");
+      assert.equal(await family.getAttribute("data-family"), "demo");
       await page.evaluate(() =>
         localStorage.setItem("homerunding.family", "gone"),
       );
       await page.reload();
-      assert.equal(await family.inputValue(), "demo");
+      assert.equal(await family.getAttribute("data-family"), "demo");
+      assert.deepEqual(errors, []);
+      await checkFamilyList(page, state);
+      await page.getByRole("link", { name: "查看喂食器" }).click();
+      await page.waitForURL("**/#device/demo?family=demo");
+      await switchFamily(page, "empty");
+      await page.waitForURL("**/#home");
+      await page.goBack();
+      await page
+        .getByRole("button", { name: "立即喂食", exact: true })
+        .first()
+        .waitFor();
+      assert.equal(await family.getAttribute("data-family"), "demo");
+      await page.goto(origin + "/#device/demo?family=missing");
+      await page.getByText(/找不到对应的家庭/).waitFor();
+      assert.equal(await family.getAttribute("data-family"), "");
+      assert.deepEqual(errors, []);
+      await checkRestrictedStorage(page, origin, state);
       assert.deepEqual(errors, []);
       await page.close();
       console.log(width, "isolated plan and history checks passed");

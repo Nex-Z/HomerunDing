@@ -2030,3 +2030,41 @@
   color: #904219;
   padding: 5px 0;
 }
+
+/* Keep native mobile pickers and give their closed controls a single chevron. */
+.shell .mealInputs select,
+.shell .bark .summaryHour select {
+  appearance: none;
+  background: white url("/chevron-down.svg") right 8px center / 17px no-repeat;
+  padding-inline: 10px 30px;
+  border: 1px solid #e3dcd3;
+  border-radius: 12px;
+  color: #463b33;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+.shell .bark .summaryHour select {
+  min-width: 98px;
+}
+.shell .bark .summaryHour {
+  gap: 8px;
+}
+.shell select:enabled:hover {
+  border-color: #bd9e87;
+}
+.shell select:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+}
+.shell select:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+@media (forced-colors: active) {
+  .shell .mealInputs select,
+  .shell .bark .summaryHour select {
+    appearance: auto;
+    background-image: none;
+    padding-inline: 8px;
+  }
+}

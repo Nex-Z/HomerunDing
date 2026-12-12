@@ -82,7 +82,19 @@ func (a *app) evidence(ctx context.Context, b input) (commandEvidence, error) {
 	if err != nil {
 		return commandEvidence{}, err
 	}
-	return evidenceWindow(ctx, b, start, time.Now(), a.report), nil
+	// A window can span midnight. Never combine reports across sessions.
+	generation, token := a.generation, a.token
+	read := func(ctx context.Context, query input) (report, error) {
+		if generation != a.generation || token != a.token {
+			return report{}, errReportChanged
+		}
+		return a.report(ctx, query)
+	}
+	result := evidenceWindow(ctx, b, start, time.Now(), read)
+	if generation != a.generation || token != a.token {
+		return commandEvidence{}, errReportChanged
+	}
+	return result, nil
 }
 func evidenceWindow(ctx context.Context, b input, start, now time.Time, read func(context.Context, input) (report, error)) commandEvidence {
 	out := commandEvidence{Events: []nearbyEvent{}}

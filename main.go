@@ -9,8 +9,6 @@ import (
 	"encoding/json"
 	"errors"
 	"flag"
-	"github.com/jackc/pgx/v5/pgxpool"
-	"homerunding/internal/cloud"
 	"io/fs"
 	"log"
 	"net/http"
@@ -18,27 +16,37 @@ import (
 	"path/filepath"
 	"sync"
 	"time"
+
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"homerunding/internal/cloud"
 )
 
 //go:embed web/dist
 var assets embed.FS
 
 type app struct {
-	checkExpiry                   bool
-	maxAge                        time.Duration
-	pendingPhone, scene           string
-	expires                       time.Time
-	updates                       updates
-	cursor                        int
-	regularCursor, backfillCursor int
-	mu                            sync.Mutex
-	db                            *pgxpool.Pool
-	c                             *cloud.Client
-	box                           cipher.AEAD
-	token                         string
-	snapshot                      *cloud.Snapshot
-	problem                       string
-	nextSMS                       time.Time
+	db      *pgxpool.Pool
+	c       *cloud.Client
+	box     cipher.AEAD
+	maxAge  time.Duration
+	updates updates
+
+	// Acquire reportMu before mu. The scheduler only tries it without waiting.
+	reportMu sync.Mutex
+	mu       sync.Mutex
+
+	// Mutable session and sync state below is protected by mu.
+	generation  uint64
+	pendingSync chan struct{}
+	token       string
+	snapshot    *cloud.Snapshot
+	problem     string
+	checkExpiry bool
+
+	pendingPhone, scene                   string
+	expires, nextSMS                      time.Time
+	cursor, regularCursor, backfillCursor int
 }
 
 func read(path string, v any) {
@@ -138,22 +146,7 @@ func main() {
 	}
 	a.checkExpiry = a.token == ""
 	a.publish()
-	go func() {
-		for {
-			a.mu.Lock()
-			if a.token != "" {
-				a.refresh()
-				a.publish()
-				a.archive()
-			}
-			if a.token == "" && a.checkExpiry {
-				a.checkSessionNotice(push)
-				a.publish()
-			}
-			a.mu.Unlock()
-			time.Sleep(*interval)
-		}
-	}()
+	go a.poll(*interval)
 	a.serveRemote(*dir)
 	log.Print("HomerunDing http://", *addr)
 	server := http.Server{Addr: *addr, Handler: a.handler(*addr), ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 10 * time.Second, IdleTimeout: 60 * time.Second}
@@ -168,36 +161,11 @@ func (a *app) session(ctx context.Context, t string) error {
 		return errors.New("会话保存失败")
 	}
 	a.checkExpiry = false
+	a.invalidateReads()
 	a.token = t
 	a.snapshot = nil
 	a.problem = ""
 	return nil
-}
-func (a *app) refresh() {
-	ctx, cancel := context.WithTimeout(context.Background(), 50*time.Second)
-	defer cancel()
-	s, e := a.c.Sync(ctx, a.token)
-	if e != nil {
-		if errors.Is(e, cloud.ErrSession) {
-			if err := a.expireSession(); err != nil {
-				a.problem = err.Error()
-				return
-			}
-			return
-		}
-		a.checkSyncNotice(false, time.Now(), push)
-		log.Print("sync failed: ", e)
-		a.problem = e.Error()
-		return
-	}
-	_, e = a.db.Exec(ctx, saveSnapshot, s.At, s.Families, s)
-	if e != nil {
-		a.problem = "同步结果写入数据库失败"
-		return
-	}
-	a.snapshot = &s
-	defer a.notify()
-	a.problem = ""
 }
 func validAddr(addr string) bool                { return len(addr) > 10 && addr[:10] == "127.0.0.1:" }
 func (a *app) handler(addr string) http.Handler { return a.handlerScheme(addr, "http") }
@@ -224,206 +192,3 @@ func (a *app) handlerScheme(addr, scheme string) http.Handler {
 		mux.ServeHTTP(w, r)
 	})
 }
-func (a *app) api(w http.ResponseWriter, r *http.Request) {
-	received := time.Now()
-	w.Header().Set("Content-Type", "application/json")
-	fail := func(status int, msg string) {
-		log.Printf("local request rejected status=%d reason=%s", status, msg)
-		w.WriteHeader(status)
-		json.NewEncoder(w).Encode(map[string]string{"error": msg})
-	}
-	if r.Header.Get("X-HomerunDing") != "1" {
-		fail(403, "缺少本地请求标识")
-		return
-	}
-	if r.URL.Path == "/api/state" && r.Method == "GET" {
-		data, _ := a.updates.current()
-		w.Write(data)
-		return
-	}
-	if r.URL.Path != "/api/state" || r.Method != "GET" {
-		if r.Method != "POST" || r.Header.Get("Content-Type") != "application/json" {
-			fail(405, "请求方式错误")
-			return
-		}
-		var b input
-		if json.NewDecoder(http.MaxBytesReader(w, r.Body, 65536)).Decode(&b) != nil {
-			fail(400, "请求格式错误")
-			return
-		}
-		ctx := r.Context()
-		if r.URL.Path == "/api/commands" {
-			if e := a.commands(ctx, b, w); e != nil {
-				fail(400, e.Error())
-			}
-			return
-		}
-		if r.URL.Path == "/api/report-cache" || (r.URL.Path == "/api/report" && b.Metric == "history") {
-			result, e := a.localReport(ctx, b)
-			if e != nil {
-				fail(400, e.Error())
-				return
-			}
-			json.NewEncoder(w).Encode(result)
-			return
-		}
-		a.mu.Lock()
-		defer a.mu.Unlock()
-		defer a.publish()
-		if ctx.Err() != nil && r.URL.Path == "/api/report" {
-			return
-		}
-		switch r.URL.Path {
-		case "/api/bark":
-			if a.token == "" {
-				fail(401, "请先登录")
-				return
-			}
-			if e := a.barkAPI(ctx, b, w); e != nil {
-				fail(400, e.Error())
-			}
-			return
-		case "/api/report":
-			result, e := a.report(ctx, b)
-			if e != nil {
-				fail(400, e.Error())
-				return
-			}
-			a.enrichTimeline(ctx, b, &result)
-			a.markRecordedDays(ctx, b, &result)
-			json.NewEncoder(w).Encode(result)
-			return
-		case "/api/command-evidence":
-			result, e := a.evidence(ctx, b)
-			if e != nil {
-				fail(400, e.Error())
-				return
-			}
-			json.NewEncoder(w).Encode(result)
-			return
-		case "/api/command-review":
-			result, e := a.saveReview(ctx, b)
-			if e != nil {
-				fail(409, e.Error())
-				return
-			}
-			json.NewEncoder(w).Encode(result)
-			return
-		case "/api/litter-options":
-			d, ok := a.lookup(b)
-			if !ok || b.Metric != "" {
-				fail(400, "请重新选择设备")
-				return
-			}
-			options, e := a.c.LitterOptions(ctx, a.token, d)
-			if e != nil {
-				fail(400, e.Error())
-				return
-			}
-			// Existing open tabs expect only the preset names.
-			if b.Action == "catalog" {
-				json.NewEncoder(w).Encode(options)
-			} else {
-				json.NewEncoder(w).Encode(options.Names)
-			}
-			return
-		case "/api/check-action":
-			d, e := a.checkAction(ctx, b)
-			if e == nil && b.Action == "once" {
-				e = a.c.CheckOnce(ctx, a.token, d, b.Once)
-			}
-			if e == nil && b.Action == "litter" {
-				e = a.c.CheckLitter(ctx, a.token, d, b.Litter)
-			}
-			if e != nil {
-				fail(409, e.Error())
-				return
-			}
-			json.NewEncoder(w).Encode(map[string]bool{"ready": true})
-			return
-		case "/api/action":
-			if e := a.act(ctx, b, received); e != nil {
-				fail(409, e.Error())
-				return
-			}
-			a.refresh()
-		case "/api/sms":
-			log.Printf("SMS requested challenge_response=%t", b.Value != "")
-			if a.token != "" {
-				fail(409, "请先退出")
-				return
-			}
-			scene := ""
-			if b.Value != "" {
-				if a.scene == "" || b.Phone != a.pendingPhone || time.Now().After(a.expires) {
-					fail(400, "验证已过期，请重新获取")
-					return
-				}
-				scene = a.scene
-			} else if time.Now().Before(a.nextSMS) {
-				fail(429, "请稍后再试")
-				return
-			}
-			a.scene = ""
-			a.pendingPhone = ""
-			a.nextSMS = time.Now().Add(time.Minute)
-			ch, e := a.c.SendSMS(ctx, b.Phone, scene, b.Value)
-			if e != nil {
-				fail(400, e.Error())
-				return
-			}
-			if ch != nil {
-				log.Print("SMS requires human verification")
-				a.scene = ch.SceneID
-				a.pendingPhone = b.Phone
-				a.expires = time.Now().Add(5 * time.Minute)
-				json.NewEncoder(w).Encode(map[string]any{"challenge": ch})
-				return
-			}
-		case "/api/login":
-			log.Printf("cloud login requested password_mode=%t", b.Mode == "password" || b.Mode == "email")
-			if a.token != "" {
-				fail(409, "请先退出当前账号")
-				return
-			}
-			account := b.Phone
-			if b.Mode == "email" {
-				account = b.Email
-			}
-			token, e := a.c.Login(ctx, account, b.Mode, b.Value)
-			if e != nil {
-				fail(400, e.Error())
-				return
-			}
-			if e = a.session(ctx, token); e != nil {
-				fail(500, e.Error())
-				return
-			}
-			log.Print("session persisted")
-			a.refresh()
-		case "/api/logout":
-			if e := a.session(ctx, ""); e != nil {
-				fail(500, e.Error())
-				return
-			}
-		case "/api/sync":
-			if a.token == "" {
-				fail(401, "请先登录")
-				return
-			}
-			a.refresh()
-		default:
-			fail(404, "未知接口")
-			return
-		}
-	}
-	json.NewEncoder(w).Encode(map[string]any{"connected": a.token != "", "snapshot": a.snapshot, "problem": a.problem, "nextSMS": a.nextSMS})
-}
-
-const saveSnapshot = `with changed as (
- insert into ding.history(observed_at,families)
- select $1,coalesce($2::jsonb,'[]'::jsonb) from ding.state where singleton and
- (snapshot is null or snapshot->'Families' is distinct from ($3::jsonb)->'Families'
- or ((snapshot->>'At')::timestamptz at time zone 'Asia/Shanghai')::date
- is distinct from ($1::timestamptz at time zone 'Asia/Shanghai')::date))
- update ding.state set snapshot=$3,revision=revision+1 where singleton`

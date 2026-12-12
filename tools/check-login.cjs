@@ -18,6 +18,16 @@ async function main() {
         login = [],
         errors = [];
       page.on("pageerror", (e) => errors.push(e.message));
+      if (width === 390) {
+        await page.addInitScript(() => {
+          for (const key of ["localStorage", "sessionStorage"])
+            Object.defineProperty(window, key, {
+              get() {
+                throw new DOMException("Storage blocked", "SecurityError");
+              },
+            });
+        });
+      }
       await page.addInitScript(() => {
         window.EventSource = class {
           constructor() {
